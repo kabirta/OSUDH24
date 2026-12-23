@@ -1,3 +1,5 @@
+import { requireDelivery } from './delivery.mjs';
+import { handleAdmin } from './admin.mjs';
 import { createServer } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, statSync } from 'node:fs';
@@ -161,7 +163,7 @@ function serveFrontendFile(req, res, pathname, distPath) {
     else
         createReadStream(target).on('error', () => res.destroy()).pipe(res);
 }
-export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, databaseSchema, distPath = 'dist', authProviders, now = Date.now, allowedOrigins = [], secureCookies = false, trustedClientIpHeader = null, serveFrontend = true, enforcePostgres = false } = {}) {
+export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, databaseSchema, distPath = 'dist', authProviders, now = Date.now, allowedOrigins = [], secureCookies = false, trustedClientIpHeader = null, serveFrontend = true, enforcePostgres = false, adminUserIds = (process.env.ADMIN_USER_IDS || "").split(",").map(id => id.trim()).filter(Boolean), adminGoogleEmails = (process.env.ADMIN_GOOGLE_EMAILS || "").split(",").map(email => email.trim().toLowerCase()).filter(Boolean) } = {}) {
     let contextPromise;
     function getContext() {
         if (!contextPromise)
@@ -169,6 +171,7 @@ export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, d
                 if (enforcePostgres && !databaseUrl)
                     throw new HttpError(503, 'The store database is not configured.');
                 const db = await openStorage({ databasePath, databaseUrl, schema: databaseSchema });
+                await db.prepare('CREATE TABLE IF NOT EXISTS prescription_reviews (prescription_id TEXT PRIMARY KEY REFERENCES prescriptions(id) ON DELETE CASCADE, status TEXT NOT NULL, notes TEXT NOT NULL)').run();
                 const auth = createAuthManager({ db, providers: authProviders || createAuthProviders(), now, secureCookies,
                     clientAddress: req => clientAddress(req, trustedClientIpHeader) });
                 return { db, auth };
@@ -197,6 +200,7 @@ export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, d
             if (expectedAccount !== undefined && expectedAccount !== (browser.userId || 'guest')) {
                 throw new HttpError(401, 'Your sign-in changed in another tab. Please refresh before continuing.');
             }
+            if (pathname === '/api/admin' || pathname.startsWith('/api/admin/')) return await handleAdmin({ req, res, pathname, db, auth, browser, readJson, json, adminUserIds, adminGoogleEmails });
             const sessionId = browser.ownerId;
             const state = async () => snapshotAsync(db, browser.ownerId, await auth.authState(browser));
             const done = async (extra = {}, status = 200) => json(res, status, { state: await state(), ...extra });
@@ -218,7 +222,7 @@ export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, d
             let match;
             if (req.method === 'PUT' && (match = /^\/api\/cart\/items\/(\d+)$/.exec(pathname))) {
                 const productId = Number(match[1]);
-                if (!await db.prepare('SELECT id FROM products WHERE id = ?').get(productId))
+                if (JSON.parse((await db.prepare('SELECT data FROM products WHERE id = ?').get(productId))?.data || '{"archived":true}').archived)
                     throw new HttpError(404, 'Product not found.');
                 const { quantity } = await readJson(req);
                 if (!Number.isInteger(quantity) || quantity < 0 || quantity > 99)
@@ -244,7 +248,9 @@ export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, d
             }
             if (pathname === '/api/location' && req.method === 'PUT') {
                 const body = await readJson(req);
-                await db.prepare('UPDATE sessions SET location_pin = ? WHERE id = ?').run(pin(body.pin), sessionId);
+                const locationPin = pin(body.pin);
+                await requireDelivery(db, locationPin);
+                await db.prepare('UPDATE sessions SET location_pin = ? WHERE id = ?').run(locationPin, sessionId);
                 return await done();
             }
             if (pathname === '/api/newsletter' && req.method === 'POST') {
@@ -269,9 +275,11 @@ export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, d
                             throw new HttpError(409, 'This checkout reference was already used with different details.');
                         return JSON.parse(previous.data);
                     }
+                    await requireDelivery(db, clean.pin);
                     const rows = await db.prepare('SELECT p.data,c.quantity FROM cart c JOIN products p ON p.id = c.product_id WHERE c.session_id = ? ORDER BY p.id').all(sessionId);
                     if (!rows.length)
                         throw new HttpError(422, 'Your cart is empty. Add a product before checkout.');
+                    if (rows.some(row => JSON.parse(row.data).archived)) throw new HttpError(409, 'An item in your cart is no longer available. Remove it before checkout.');
                     const items = rows.map(row => { const p = JSON.parse(row.data); return { name: p.name, price: p.price, quantity: row.quantity }; });
                     const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
                     const discount = coupon ? Math.round(subtotal * 0.1) : 0;
@@ -279,7 +287,7 @@ export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, d
                     const result = {
                         id: `DEMO-${randomUUID().toUpperCase()}`, date: new Date().toISOString(), items,
                         subtotal, discount, shipping, total: subtotal - discount + shipping,
-                        status: 'Demo placed', address: `${clean.name}, ${clean.address}, ${clean.city} ${clean.pin}`,
+                        status: 'Demo placed', deliveryPin: clean.pin, address: `${clean.name}, ${clean.address}, ${clean.city} ${clean.pin}`,
                     };
                     await db.prepare('INSERT INTO orders(id,session_id,idempotency_key,request_hash,data,created_at) VALUES (?,?,?,?,?,?)').run(result.id, sessionId, key, requestHash, JSON.stringify(result), result.date);
                     await db.prepare('UPDATE sessions SET profile = ? WHERE id = ?').run(JSON.stringify(clean), sessionId);
@@ -292,6 +300,7 @@ export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, d
                 const row = await db.prepare('SELECT data FROM orders WHERE session_id = ? AND id = ?').get(sessionId, match[1]);
                 if (!row)
                     throw new HttpError(404, 'Order not found.');
+                if (['Shipped', 'Delivered'].includes(JSON.parse(row.data).status)) throw new HttpError(409, 'This order can no longer be cancelled.');
                 const order = { ...JSON.parse(row.data), status: 'Cancelled' };
                 await db.prepare('UPDATE orders SET data = ? WHERE id = ? AND session_id = ?').run(JSON.stringify(order), match[1], sessionId);
                 return await done();
@@ -299,7 +308,7 @@ export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, d
             if (pathname === '/api/appointments' && req.method === 'POST') {
                 const body = await readJson(req);
                 const doctor = await db.prepare('SELECT data FROM doctors WHERE id = ?').get(typeof body.doctorId === 'string' ? body.doctorId : '');
-                if (!doctor)
+                if (!doctor || JSON.parse(doctor.data).archived)
                     throw new HttpError(422, 'Choose a doctor from the directory.');
                 const patient = text(body.patient, 'patient name', { max: 100 });
                 if (!appointmentDates().includes(body.date) || !appointmentTimes.includes(body.time))

@@ -39,7 +39,23 @@ pnpm start
 
 The Node server serves both `dist/` and `/api` at http://127.0.0.1:3001. `pnpm preview` is also available on port 4173 while a separate API server is running.
 
-## Connected features
+## Admin console
+
+Open `/admin` to manage products, doctors, orders, appointments and prescription files. Sign in using the existing Google or mobile flow. An account without permission sees its immutable account ID. Add that ID to the server-only `ADMIN_USER_IDS` environment variable (comma-separated for multiple administrators), then restart the local server or redeploy on Vercel and retry. Alternatively, set server-only `ADMIN_GOOGLE_EMAILS` to a comma-separated list of verified Google emails. An authorized Google account is created on its first successful Google sign-in; editing a delivery email never grants this permission. Access is denied by default. Editable profile email addresses cannot grant access.
+
+Administrators can create and edit products/doctors, archive or restore catalog entries, update order statuses, reschedule or cancel appointments, download prescriptions, record review statuses/notes, and permanently delete prescription files after confirmation. Archived products are removed from carts and cannot be purchased; archived doctors cannot receive new bookings. Historical records remain available. Delivered/cancelled orders cannot be reopened; customers cannot cancel shipped/delivered orders. Prescription review is administrative only and does not authorize dispensing or enable payments, fulfilment or live consultations.
+
+`GET /api/admin` returns the protected operations data. All `/api/admin/*` routes enforce the authenticated account allowlist, same-origin protections and no-store caching. Prescription review metadata is persisted in a separate table for both SQLite and PostgreSQL.
+
+### Allowed delivery locations
+
+In **Admin → Delivery areas**, enter each allowed six-digit PIN code and area name on its own line, for example `700001, Central Kolkata`, and save. Only add actual service areas. The list starts empty and blocks all new orders until an admin adds a PIN. Removing an area blocks new orders to that PIN immediately; existing orders and idempotent checkout retries remain available. The saved list persists in SQLite locally and PostgreSQL in production.
+
+The storefront location selector checks availability before saving a PIN. Checkout checks the actual delivery-address PIN inside the order transaction, independently of the selected header location or browser validation. Rejected orders preserve the cart. Customers can still browse, save profile details, and book consultations outside delivery areas. This is delivery-address PIN coverage, not GPS position verification.
+
+`PUT /api/admin/delivery-areas` accepts `{ areas: [{ id: '700001', name: 'Central Kolkata' }] }` and atomically replaces the allowed list. It requires admin access, rejects duplicate/malformed PINs, and supports up to 100 areas. Public bootstrap responses include `deliveryAreas` for availability messages.
+
+### Storefront features
 
 - Product and fictional doctor catalogs are seeded into the database and loaded through the API.
 - Cart quantities are saved on the server, with a limit of 99 per product.

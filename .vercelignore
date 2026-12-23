@@ -1,0 +1,13 @@
+.git/
+.env
+.env.*
+node_modules/
+dist/
+data/
+.neon/
+.railway/
+*.sqlite
+*.sqlite-*
+*.tsbuildinfo
+firebase-service-account*.json
+*-firebase-adminsdk-*.json

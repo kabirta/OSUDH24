@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { emptyProfile, type Appointment, type BackendActions, type BackendState, type Order, type Profile, type OtpChallenge } from './types';
 
 const emptyState: BackendState = {
+  deliveryAreas: [],
   auth: { user: null, providers: { google: false, mobile: false }, mobileMethod: null, sessionExpiresAt: null },
   products: [], doctors: [], profile: emptyProfile, cart: {}, orders: [], appointments: [],
   prescriptions: [], availability: { dates: [], times: [], booked: [] }, locationPin: '', newsletterEmail: '',

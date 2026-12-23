@@ -12,6 +12,7 @@ export function openDatabase(databasePath) {
     PRAGMA foreign_keys = ON;
     PRAGMA journal_mode = WAL;
     PRAGMA busy_timeout = 5000;
+    CREATE TABLE IF NOT EXISTS delivery_areas (pin TEXT PRIMARY KEY, label TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS products (id INTEGER PRIMARY KEY, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS doctors (id TEXT PRIMARY KEY, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS sessions (

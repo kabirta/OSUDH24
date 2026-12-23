@@ -1,3 +1,4 @@
+import { deliveryAreas } from './delivery.mjs';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { openDatabase } from './database.mjs';
 import { products, doctors, emptyProfile, appointmentDates, appointmentTimes } from './catalog.mjs';
@@ -247,8 +248,9 @@ export async function snapshotAsync(db, sessionId, auth = { user: null, provider
   ]);
   if (!session) throw new Error('The requested profile no longer exists.');
   return {
-    products: productRows.map(row => JSON.parse(row.data)),
-    doctors: doctorRows.map(row => JSON.parse(row.data)),
+    deliveryAreas: await deliveryAreas(db),
+    products: productRows.map(row => JSON.parse(row.data)).filter(item => !item.archived),
+    doctors: doctorRows.map(row => JSON.parse(row.data)).filter(item => !item.archived),
     cart: Object.fromEntries(cartRows.map(row => [row.product_id, row.quantity])),
     profile: { ...emptyProfile, ...JSON.parse(session.profile) },
     orders: orderRows.map(row => JSON.parse(row.data)),

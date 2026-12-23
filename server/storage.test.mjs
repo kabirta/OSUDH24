@@ -33,6 +33,9 @@ async function storageContract(t, fixture) {
   assert.equal(await db.prepare('SELECT id FROM sessions WHERE id = ?').get(-1), undefined);
   const snapshot = await snapshotAsync(db, ownerId);
   assert.equal(snapshot.products.length, 4);
+  assert.deepEqual(snapshot.deliveryAreas, []);
+  await db.prepare('INSERT INTO delivery_areas(pin,label) VALUES (?,?) ON CONFLICT(pin) DO UPDATE SET label = excluded.label').run('700001', 'Test delivery area');
+  assert.deepEqual(plain((await snapshotAsync(db, ownerId)).deliveryAreas), [{ id: '700001', name: 'Test delivery area' }]);
   assert.equal(snapshot.doctors.length, 4);
   assert.equal(snapshot.cart[1], 2);
   assert.equal(snapshot.profile.name, '');

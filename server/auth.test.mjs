@@ -123,6 +123,9 @@ test('guest access is restricted to public catalog, cart, location, and newslett
   const f = await fixture(t);
   const client = f.client();
   await client.state();
+  const deliverySetup = new DatabaseSync(f.databasePath);
+  deliverySetup.prepare('INSERT INTO delivery_areas(pin,label) VALUES (?,?)').run('700001', 'Test delivery area');
+  deliverySetup.close();
   ok(await client.request('/api/cart/items/1', { method: 'PUT', body: { quantity: 1 } }));
   ok(await client.request('/api/location', { method: 'PUT', body: { pin: '700001' } }));
   ok(await client.request('/api/newsletter', { method: 'POST', body: { email: 'guest@example.test' } }));
@@ -548,6 +551,9 @@ test('returning-account login merges only its guest data and keeps colliding ord
   await saveProfile(returning, currentProfile);
   ok(await returning.request('/api/cart/items/1', { method: 'PUT', body: { quantity: 1 } }));
   const checkout = { method: 'POST', body: { profile: currentProfile, coupon: '' }, headers: { 'Idempotency-Key': 'shared-checkout-key' } };
+  const deliverySetup = new DatabaseSync(f.databasePath);
+  deliverySetup.prepare('INSERT INTO delivery_areas(pin,label) VALUES (?,?)').run(currentProfile.pin, 'Test delivery area');
+  deliverySetup.close();
   const currentOrder = ok(await returning.request('/api/orders', checkout)).order;
   ok(await returning.request('/api/cart/items/1', { method: 'PUT', body: { quantity: 98 } }));
   const guest = f.client(`osudh24_session=${legacySecret}`);

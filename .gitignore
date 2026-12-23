@@ -13,3 +13,4 @@ data/
 *.sqlite-*
 firebase-service-account*.json
 *-firebase-adminsdk-*.json
+.vercel

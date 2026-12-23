@@ -26,7 +26,7 @@ interface Props {
 
 export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, onLogin}: Props) {
   const {products, cart, profile, orders, appointments, doctors, prescriptions} = state;
-  const [draft, setDraft] = useState(profile);
+  const [draft, setDraft] = useState({...profile, pin: profile.pin || state.locationPin});
   const [step, setStep] = useState<'bag' | 'checkout' | 'done'>('bag');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -36,6 +36,8 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
   const [pending, setPending] = useState(false);
   const mutationInProgress = useRef(false);
   const disabled = busy || pending;
+  const deliverable = state.deliveryAreas.some(area => area.id === draft.pin);
+  const deliveryMessage = !state.deliveryAreas.length ? 'Ordering is currently unavailable. Delivery areas have not been added yet.' : !/^[1-9][0-9]{5}$/.test(draft.pin) ? 'Enter your delivery PIN code to check availability.' : deliverable ? `Delivery available to PIN ${draft.pin}.` : 'Sorry, we do not deliver to this PIN code yet.';
   const items = products.filter(product => cart[product.id] > 0);
   const count = items.reduce((sum, product) => sum + cart[product.id], 0);
   const subtotal = items.reduce((sum, product) => sum + product.price * cart[product.id], 0);
@@ -67,6 +69,7 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
 
   function checkout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!deliverable) {setError(deliveryMessage); return;}
     void run(async () => {
       const order = await actions.placeOrder(draft, applied ? 'WELCOME10' : '');
       setConfirmed(order);
@@ -177,7 +180,7 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
               ))}
               <div className="history-item"><span>Delivery</span><b>{order.shipping ? money(order.shipping) : 'Free'}</b></div>
               {order.discount > 0 && <div className="history-item"><span>Discount</span><b>−{money(order.discount)}</b></div>}
-              {order.status !== 'Cancelled' && (
+              {!['Cancelled','Shipped','Delivered'].includes(order.status) && (
                 <button disabled={disabled} type="button" className="danger-link" onClick={() => void run(() => actions.cancelOrder(order.id), 'Demo order cancelled.')}>
                   Cancel demo order
                 </button>
@@ -226,7 +229,8 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
                   {summary}
                   <div className="payment-note"><b>Demo payment</b><p>No card or UPI details needed. This checkout creates a saved sample order.</p></div>
                   <label className="confirm-check"><input type="checkbox" required />I understand this is a demo order with no payment or delivery.</label>
-                  <button className="primary">{pending ? 'Placing order…' : `Place demo order · ${money(total)}`} <ArrowRight size={16} /></button>
+                  <p role="status" className="form-message">{deliveryMessage}</p>
+                  <button disabled={!deliverable || disabled} className="primary">{pending ? 'Placing order…' : `Place demo order · ${money(total)}`} <ArrowRight size={16} /></button>
                 </fieldset>
               </form>
             </>
@@ -264,7 +268,7 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
               {summary}
               <button disabled={disabled} className="primary" onClick={() => {
                 if (!state.auth.user) {onLogin?.(); return;}
-                setDraft(profile); setStep('checkout'); setMessage(''); setError('');
+                setDraft({...profile, pin: profile.pin || state.locationPin}); setStep('checkout'); setMessage(''); setError('');
               }}>
                 {state.auth.user ? 'Continue to demo checkout' : 'Sign in to checkout'} <ArrowRight size={16} />
               </button>

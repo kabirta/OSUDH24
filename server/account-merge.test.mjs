@@ -274,6 +274,9 @@ test('Google and widget sign-ins restore the merged account and existing source 
     return result.data;
   };
   t.after(async () => { await stop(); await rm(directory, { recursive: true, force: true }); });
+  const deliverySetup = openDatabase(databasePath);
+  deliverySetup.prepare('INSERT INTO delivery_areas(pin,label) VALUES (?,?)').run('700001', 'Test delivery area');
+  deliverySetup.close();
   await start();
   const google = client();
   const mobile = client();

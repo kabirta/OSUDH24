@@ -38,8 +38,9 @@ export interface Order {
   subtotal: number;
   discount: number;
   shipping: number;
+  deliveryPin?: string;
   total: number;
-  status: 'Demo placed' | 'Cancelled';
+  status: 'Demo placed' | 'Processing' | 'Shipped' | 'Delivered' | 'Cancelled';
   address: string;
 }
 
@@ -84,7 +85,10 @@ export interface OtpChallenge {
   retryAfter: number;
 }
 
+export interface DeliveryArea { id: string; name: string }
+
 export interface BackendState {
+  deliveryAreas: DeliveryArea[];
   auth: AuthState;
   products: Product[];
   doctors: Doctor[];

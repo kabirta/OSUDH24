@@ -1,3 +1,4 @@
+import { openDatabase } from './database.mjs';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -18,6 +19,9 @@ const profile = {
 async function fixture(t) {
   const directory = await mkdtemp(join(tmpdir(), 'osudh24-api-test-'));
   const databasePath = join(directory, 'test.sqlite');
+  const seed = openDatabase(databasePath);
+  seed.prepare('INSERT INTO delivery_areas(pin,label) VALUES (?,?)').run('700001', 'Test delivery area');
+  seed.close();
   let app;
   let base;
   let clientNumber = 0;
