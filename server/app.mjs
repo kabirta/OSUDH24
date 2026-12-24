@@ -249,7 +249,7 @@ export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, d
             if (pathname === '/api/location' && req.method === 'PUT') {
                 const body = await readJson(req);
                 const locationPin = pin(body.pin);
-                await requireDelivery(db, locationPin);
+                requireDelivery(locationPin);
                 await db.prepare('UPDATE sessions SET location_pin = ? WHERE id = ?').run(locationPin, sessionId);
                 return await done();
             }
@@ -275,7 +275,7 @@ export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, d
                             throw new HttpError(409, 'This checkout reference was already used with different details.');
                         return JSON.parse(previous.data);
                     }
-                    await requireDelivery(db, clean.pin);
+                    requireDelivery(clean.pin);
                     const rows = await db.prepare('SELECT p.data,c.quantity FROM cart c JOIN products p ON p.id = c.product_id WHERE c.session_id = ? ORDER BY p.id').all(sessionId);
                     if (!rows.length)
                         throw new HttpError(422, 'Your cart is empty. Add a product before checkout.');

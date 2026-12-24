@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { DeliveryArea } from "../lib/types";
+import { isWestBengalPin, WEST_BENGAL_ONLY_MESSAGE } from "../../shared/delivery-region.mjs";
 
 interface Props {
   areas: DeliveryArea[];
@@ -14,17 +15,11 @@ export function DeliveryAreas({ areas, busy, onSave }: Props) {
   const [error, setError] = useState("");
   return (
     <div className="delivery-areas-editor">
-      <h2>Allowed delivery areas</h2>
+      <h2>West Bengal area labels (optional)</h2>
       <p>
-        Customers can order only when their delivery-address PIN code appears
-        here. Changes apply to new orders immediately after saving.
+        Every valid West Bengal delivery PIN is accepted. Save optional area
+        names here for reference; these labels do not limit delivery coverage.
       </p>
-      {!areas.length && (
-        <p role="status" className="admin-alert">
-          No delivery areas are allowed yet. New orders are blocked until you
-          add an area.
-        </p>
-      )}
       <form
         onSubmit={async (event) => {
           event.preventDefault();
@@ -46,19 +41,16 @@ export function DeliveryAreas({ areas, busy, onSave }: Props) {
               );
               return;
             }
+            if (!isWestBengalPin(match[1])) {
+              setError(`PIN ${match[1]} is not a supported West Bengal PIN. ${WEST_BENGAL_ONLY_MESSAGE}`);
+              return;
+            }
             parsed.push({ id: match[1], name: match[2].trim() });
           }
           if (new Set(parsed.map((area) => area.id)).size !== parsed.length) {
             setError("Remove duplicate PIN codes before saving.");
             return;
           }
-          if (
-            !parsed.length &&
-            !window.confirm(
-              "Remove all delivery areas? This will block all new orders until an area is added.",
-            )
-          )
-            return;
           if (await onSave(parsed))
             setDraft(
               parsed.map((area) => `${area.id}, ${area.name}`).join("\n"),
@@ -66,7 +58,7 @@ export function DeliveryAreas({ areas, busy, onSave }: Props) {
         }}
       >
         <label htmlFor="delivery-area-list">
-          PIN code, area name — one per line
+          West Bengal PIN code, area name — one per line
         </label>
         <textarea
           id="delivery-area-list"
@@ -74,13 +66,13 @@ export function DeliveryAreas({ areas, busy, onSave }: Props) {
           value={draft}
           disabled={busy}
           maxLength={12000}
-          placeholder="Enter your allowed PIN codes and area names"
+          placeholder="Enter West Bengal PIN codes and optional area names"
           onChange={(event) => setDraft(event.target.value)}
           aria-describedby="delivery-area-help"
         />
         <small id="delivery-area-help">
-          Up to 100 areas. For example: 700001, Central Kolkata. Only add areas
-          you serve.
+          Up to 100 West Bengal labels. For example: 700001, Central Kolkata.
+          Clearing labels does not change delivery coverage.
         </small>
         {error && (
           <p role="alert" className="admin-alert">
@@ -88,11 +80,11 @@ export function DeliveryAreas({ areas, busy, onSave }: Props) {
           </p>
         )}
         <button className="admin-primary" disabled={busy}>
-          {busy ? "Saving…" : "Save delivery areas"}
+          {busy ? "Saving…" : "Save area labels"}
         </button>
       </form>
       <h3>
-        {areas.length} allowed {areas.length === 1 ? "area" : "areas"}
+        {areas.length} saved area {areas.length === 1 ? "label" : "labels"}
       </h3>
       <ul>
         {areas.map((area) => (

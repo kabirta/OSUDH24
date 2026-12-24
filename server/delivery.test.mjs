@@ -4,9 +4,11 @@ import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { createApp } from "./app.mjs";
+import { WEST_BENGAL_ONLY_MESSAGE } from "../shared/delivery-region.mjs";
 
-test("delivery areas persist, restrict new orders by address PIN, and preserve rejected carts", async (t) => {
+test("all valid West Bengal PINs can order independently of area labels; other locations preserve carts and account state", async (t) => {
   const folder = await mkdtemp(join(tmpdir(), "osudh24-delivery-"));
   const adminUserIds = [];
   let app, base;
@@ -84,11 +86,10 @@ test("delivery areas persist, restrict new orders by address PIN, and preserve r
     );
   assert.deepEqual((await guest("/api/bootstrap")).data.deliveryAreas, []);
   await buyer("/api/cart/items/1", "PUT", { quantity: 2 });
-  assert.equal(
-    (await checkout()).status,
-    422,
-    "empty allowlist blocks all new orders",
-  );
+  const firstPlaced = await checkout();
+  assert.equal(firstPlaced.status, 201, "valid West Bengal PINs can order without configured labels");
+  assert.equal(firstPlaced.data.order.deliveryPin, "700001");
+  await buyer("/api/cart/items/1", "PUT", { quantity: 2 });
   assert.equal(
     (await guest("/api/admin/delivery-areas", "PUT", { areas: [] })).status,
     401,
@@ -107,6 +108,10 @@ test("delivery areas persist, restrict new orders by address PIN, and preserve r
     [{ id: 700001, name: "Invalid" }],
     [areas[0], areas[0]],
     [{ id: "700002", name: "" }],
+    [areas[0], { id: "110001", name: "Delhi" }],
+    [{ id: "737101", name: "Sikkim" }],
+    [{ id: "744101", name: "Andaman and Nicobar Islands" }],
+    [{ id: "700000", name: "Unallocated West Bengal-like PIN" }],
   ]) {
     assert.equal(
       (await admin("/api/admin/delivery-areas", "PUT", { areas: invalid }))
@@ -125,41 +130,70 @@ test("delivery areas persist, restrict new orders by address PIN, and preserve r
   );
   assert.equal(
     (await guest("/api/location", "PUT", { pin: "700002" })).status,
-    422,
+    200,
+    "valid West Bengal locations do not need a configured label",
   );
-  assert.equal((await guest("/api/bootstrap")).data.locationPin, "700001");
+  assert.equal((await guest("/api/bootstrap")).data.locationPin, "700002");
   await buyer("/api/location", "PUT", { pin: "700001" });
-  assert.equal(
-    (await checkout("700002")).status,
-    422,
-    "saved allowed PIN does not authorize another address",
-  );
+  const beforeRejected = (await buyer("/api/bootstrap")).data;
+  // A prior configuration or direct database write cannot bypass the state
+  // boundary. Test nearby postal-circle prefixes as well as another state.
+  const outsidePins = ["110001", "737101", "744101", "700000"];
+  const legacy = new DatabaseSync(join(folder, "test.sqlite"));
+  try {
+    for (const outsidePin of outsidePins) {
+      legacy.prepare("INSERT INTO delivery_areas(pin,label) VALUES (?,?)").run(outsidePin, "Legacy unsupported area");
+    }
+  } finally {
+    legacy.close();
+  }
+  for (const outsidePin of outsidePins) {
+    const rejected = await checkout(outsidePin, `outside-${outsidePin}`);
+    assert.equal(rejected.status, 422, `${outsidePin} cannot create an order even when configured`);
+    assert.equal(rejected.data.error, WEST_BENGAL_ONLY_MESSAGE);
+    const location = await buyer("/api/location", "PUT", { pin: outsidePin });
+    assert.equal(location.status, 422);
+    assert.equal(location.data.error, WEST_BENGAL_ONLY_MESSAGE);
+    const afterRejected = (await buyer("/api/bootstrap")).data;
+    assert.deepEqual(afterRejected.cart, beforeRejected.cart, "rejected orders preserve the cart");
+    assert.deepEqual(afterRejected.profile, beforeRejected.profile, "rejected orders do not save unsupported addresses");
+    assert.deepEqual(afterRejected.orders, beforeRejected.orders);
+    assert.equal(afterRejected.locationPin, "700001", "rejected locations preserve the saved PIN");
+  }
+  const cleanup = new DatabaseSync(join(folder, "test.sqlite"));
+  try {
+    for (const outsidePin of outsidePins) {
+      cleanup.prepare("DELETE FROM delivery_areas WHERE pin = ?").run(outsidePin);
+    }
+  } finally {
+    cleanup.close();
+  }
   let state = (await buyer("/api/bootstrap")).data;
   assert.equal(state.cart[1], 2);
-  assert.equal(state.orders.length, 0);
-  const placed = await checkout();
+  assert.equal(state.orders.length, 1);
+  const placed = await checkout("700002", "delivery-test-two");
   assert.equal(placed.status, 201);
-  assert.equal(placed.data.order.deliveryPin, "700001");
+  assert.equal(placed.data.order.deliveryPin, "700002", "actual West Bengal address is eligible even without its label");
   await app.close();
   await start();
   assert.deepEqual(
     (await guest("/api/bootstrap")).data.deliveryAreas,
     areas,
-    "allowed areas survive restart",
+    "optional area labels survive restart",
   );
   await admin("/api/admin/delivery-areas", "PUT", { areas: [] });
   assert.equal(
     (await checkout()).data.order.id,
-    placed.data.order.id,
-    "idempotent retry returns existing order even after area removal",
+    firstPlaced.data.order.id,
+    "idempotent retry returns the original order after label removal",
   );
   await buyer("/api/cart/items/1", "PUT", { quantity: 1 });
   assert.equal(
-    (await checkout("700001", "delivery-test-two")).status,
-    422,
-    "removing an area blocks new orders",
+    (await checkout("734101", "delivery-test-three")).status,
+    201,
+    "a North Bengal PIN without a label can place a new order after all labels are removed",
   );
   state = (await buyer("/api/bootstrap")).data;
-  assert.equal(state.cart[1], 1);
-  assert.equal(state.orders.length, 1);
+  assert.equal(state.cart[1], undefined);
+  assert.equal(state.orders.length, 3);
 });
