@@ -1,3 +1,5 @@
+import {isWestBengalPin, WEST_BENGAL_ONLY_MESSAGE} from '../../shared/delivery-region.mjs';
+
 export interface LocatedDeliveryAddress {
   /** Locality/region hint only; the customer must add their door and street. */
   address?: string;
@@ -100,15 +102,20 @@ function addressFrom(value: unknown, accuracy: number): LocatedDeliveryAddress {
   // Never silently use the provider's IP-location fallback for a delivery address.
   if (data.lookupSource !== 'coordinates' || typeof data.countryCode !== 'string') throw lookupError();
   if (data.countryCode.trim().toUpperCase() !== 'IN') {
-    throw new LocationLookupError('Current-location address lookup is available for India. Enter your Indian delivery address manually.');
+    throw new LocationLookupError(WEST_BENGAL_ONLY_MESSAGE);
   }
   const locality = cleanText(data.locality, 200);
   const region = cleanText(data.principalSubdivision, 200);
+  const regionCode = cleanText(data.principalSubdivisionCode, 20);
+  if ((regionCode && regionCode.toUpperCase() !== 'IN-WB') || (region && region.toLowerCase() !== 'west bengal')) {
+    throw new LocationLookupError(WEST_BENGAL_ONLY_MESSAGE);
+  }
   const areaParts = [locality, region].filter((part, index, parts): part is string => !!part && parts.findIndex(other => other?.toLowerCase() === part.toLowerCase()) === index);
   const address = locality ? cleanText(areaParts.join(', '), 200) || locality : undefined;
   const city = cleanText(data.city, 100) || cleanText(data.locality, 100);
   const postcode = typeof data.postcode === 'string' ? data.postcode.trim() : '';
   const pin = /^[1-9][0-9]{5}$/.test(postcode) ? postcode : undefined;
+  if (pin && !isWestBengalPin(pin)) throw new LocationLookupError(WEST_BENGAL_ONLY_MESSAGE);
   if (!address && !city && !pin) throw lookupError();
   return {...(address ? {address} : {}), ...(city ? {city} : {}), ...(pin ? {pin} : {}), accuracy};
 }

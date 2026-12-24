@@ -3,6 +3,7 @@ import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
+import * as deliveryRegion from '../shared/delivery-region.mjs';
 
 const source = await readFile(new URL('../src/lib/current-location.ts', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(source, {
@@ -44,6 +45,10 @@ function harness({data = fixture, fetchImpl, secure = true, supported = true, gp
   const exports = {};
   vm.runInNewContext(compiled, {
     exports, module: {exports}, window, navigator, URL, DOMException,
+    require(specifier) {
+      assert.equal(specifier, '../../shared/delivery-region.mjs');
+      return deliveryRegion;
+    },
     AbortController, TextDecoder, TextEncoder,
     fetch(url, options) {
       requests.push({url, options});
@@ -110,9 +115,9 @@ test('field limits and duplicate administrative names cannot overflow address in
   const h = harness({data: {...fixture, locality: 'A'.repeat(201), city: 'B'.repeat(101)}});
   const pending = h.start(); h.fix();
   assert.deepEqual({...await pending}, {pin: '700091', accuracy: 40});
-  const duplicate = harness({data: {...fixture, locality: 'Kolkata', principalSubdivision: ' kolkata '}});
+  const duplicate = harness({data: {...fixture, locality: 'West Bengal', principalSubdivision: ' west bengal '}});
   const second = duplicate.start(); duplicate.fix();
-  assert.equal((await second).address, 'Kolkata');
+  assert.equal((await second).address, 'West Bengal');
 });
 
 test('permission denial, GPS unavailability and GPS timeout never send coordinates', async () => {
@@ -214,11 +219,23 @@ test('network errors, provider failures and malformed payloads have sanitized me
   }
 });
 
-test('non-Indian results cannot fill an Indian delivery address', async () => {
-  const h = harness({data: {...fixture, countryCode: 'US', postcode: '100001'}});
+test('outside-state and conflicting lookup results show West Bengal-only availability', async () => {
+  for (const data of [
+    {...fixture, countryCode: 'US', postcode: '100001'},
+    {...fixture, city: 'New Delhi', principalSubdivision: 'Delhi', principalSubdivisionCode: 'IN-DL', postcode: '110001'},
+    {...fixture, principalSubdivision: 'Sikkim', principalSubdivisionCode: 'IN-SK', postcode: '737101'},
+    {...fixture, principalSubdivision: 'Andaman and Nicobar Islands', principalSubdivisionCode: 'IN-AN', postcode: '744101'},
+    {...fixture, principalSubdivisionCode: 'IN-BR'},
+    {...fixture, postcode: '110001'},
+    {...fixture, postcode: '700000'},
+  ]) {
+    const h = harness({data}); const pending = h.start(); h.fix();
+    await assert.rejects(pending, error => error.message === deliveryRegion.WEST_BENGAL_ONLY_MESSAGE);
+    assert.equal(h.timers.size, 0);
+  }
+  const h = harness({data: {...fixture, principalSubdivisionCode: 'IN-WB'}});
   const pending = h.start(); h.fix();
-  await assert.rejects(pending, /available for India/i);
-  assert.equal(h.timers.size, 0);
+  assert.equal((await pending).pin, '700091');
 });
 
 test('oversized response headers and streamed bodies are rejected', async () => {

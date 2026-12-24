@@ -1,4 +1,4 @@
-import { deliveryAreas, deliveryPin } from "./delivery.mjs";
+import { deliveryAreas, requireWestBengalPin } from "./delivery.mjs";
 import { appointmentDates, appointmentTimes } from "./catalog.mjs";
 import { randomUUID } from "node:crypto";
 import { HttpError } from "./errors.mjs";
@@ -86,7 +86,7 @@ export async function handleAdmin({
     const areas = body.areas.map(area => {
       if (!area || typeof area !== 'object') throw new HttpError(422, 'Enter a valid delivery area.');
       if (typeof area.name !== 'string' || area.name.trim().length > 100) throw new HttpError(422, 'Area names can contain up to 100 characters.');
-      return { id: deliveryPin(area.id), name: clean(area.name, 'area name') };
+      return { id: requireWestBengalPin(area.id), name: clean(area.name, 'area name') };
     });
     if (new Set(areas.map(area => area.id)).size !== areas.length) throw new HttpError(422, 'Each PIN code must be listed only once.');
     await db.transaction(async () => {

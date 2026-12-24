@@ -2,6 +2,7 @@ import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {ShoppingBag, UserRound, Plus, Minus, Trash2, Check, ArrowRight, Download, LogOut, ShieldCheck, LocateFixed, LoaderCircle, MapPin} from 'lucide-react';
 import type {BackendState, BackendActions, Profile, Order} from '@/lib/types';
 import {locateDeliveryAddress} from '@/lib/current-location';
+import {deliveryEligibility} from '../../shared/delivery-region.mjs';
 import {appointmentDate} from './doctors';
 
 const emptyProfile: Profile = {name: '', email: '', phone: '', address: '', city: '', pin: ''};
@@ -47,8 +48,7 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
   const previousFormContext = useRef(formContext);
   latestFormContext.current = formContext;
   const disabled = busy || pending;
-  const deliverable = state.deliveryAreas.some(area => area.id === draft.pin);
-  const deliveryMessage = !state.deliveryAreas.length ? 'Ordering is currently unavailable. Delivery areas have not been added yet.' : !/^[1-9][0-9]{5}$/.test(draft.pin) ? 'Enter your delivery PIN code to check availability.' : deliverable ? `Delivery available to PIN ${draft.pin}.` : 'Sorry, we do not deliver to this PIN code yet.';
+  const {available: deliverable, message: deliveryMessage} = deliveryEligibility(draft.pin);
   const items = products.filter(product => cart[product.id] > 0);
   const count = items.reduce((sum, product) => sum + cart[product.id], 0);
   const subtotal = items.reduce((sum, product) => sum + product.price * cart[product.id], 0);
@@ -204,11 +204,14 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
             minLength={key === 'address' ? 5 : undefined}
             maxLength={key === 'phone' ? 10 : key === 'pin' ? 6 : key === 'name' ? 100 : 200}
             inputMode={key === 'phone' || key === 'pin' ? 'numeric' : undefined}
+            aria-describedby={key === 'pin' ? 'delivery-pin-status' : undefined}
+            aria-invalid={key === 'pin' && draft.pin.length === 6 ? !deliverable : undefined}
             onChange={event => editField(key, event.target.value)}
           />
         </label>
       ))}
     </div>
+    <p id="delivery-pin-status" role="status" aria-live="polite" className="form-message">{deliveryMessage}</p>
     </>
   );
 
@@ -335,7 +338,6 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
                   {summary}
                   <div className="payment-note"><b>Demo payment</b><p>No card or UPI details needed. This checkout creates a saved sample order.</p></div>
                   <label className="confirm-check"><input type="checkbox" required />I understand this is a demo order with no payment or delivery.</label>
-                  <p role="status" className="form-message">{deliveryMessage}</p>
                   <button disabled={!deliverable || disabled || locating} className="primary">{pending ? 'Placing order…' : `Place demo order · ${money(total)}`} <ArrowRight size={16} /></button>
                 </fieldset>
               </form>
