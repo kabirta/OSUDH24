@@ -55,6 +55,14 @@ The storefront location selector checks availability before saving a PIN. Checko
 
 `PUT /api/admin/delivery-areas` accepts `{ areas: [{ id: '700001', name: 'Central Kolkata' }] }` and atomically replaces the allowed list. It requires admin access, rejects duplicate/malformed PINs, and supports up to 100 areas. Public bootstrap responses include `deliveryAreas` for availability messages.
 
+### Current location for delivery addresses
+
+Profile and checkout offer **Use current location**. This requests a fresh, one-time browser position only after the customer clicks. It requires HTTPS or localhost and browser location permission. The browser calls [BigDataCloud's client-side reverse geocoder](https://www.bigdatacloud.com/docs/free-api/free-reverse-geocode-to-city-api) directly; no API key or server configuration is needed. The provider receives coordinates and the requesting IP address and uses those signals to improve its location data. GPS coordinates are not saved in the Osudh24 profile or order.
+
+The lookup suggests the detected area, city and Indian PIN when available. It does not identify a house, flat or street. Customers review or enter those details before saving or ordering; incomplete lookup results never replace a saved address with empty values. Denied permission, inaccurate positions, unsupported locations and lookup failures keep manual entry available. Editing the form, cancelling or closing the dialog discards an unfinished lookup. Delivery availability still uses the existing server-validated PIN list, independently of GPS.
+
+The free provider accepts only current, consented browser/device locations. Do not proxy it through the backend or use stored, fabricated or bulk coordinates. Automated tests use stubbed location and HTTP responses and never send test coordinates to the provider.
+
 ### Storefront features
 
 - Product and fictional doctor catalogs are seeded into the database and loaded through the API.

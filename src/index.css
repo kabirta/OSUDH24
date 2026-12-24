@@ -143,6 +143,25 @@ button:disabled{cursor:wait;opacity:.55}
 .connection-status{padding-top:18px;padding-bottom:18px;font-size:13px;color:var(--blue)}
 .connection-status button{margin-left:10px;text-decoration:underline;font-weight:600}
 .commerce fieldset{min-width:0;border:0;padding:0;margin:0}
+.address-locator{border:1px solid #d9e6fb;background:#f5f8ff;border-radius:10px;padding:15px;margin:2px 0 4px}
+.address-locator-heading{display:flex;align-items:center;gap:8px;color:#2f568f;font-size:12px}
+.address-locator>p{font-size:11px;line-height:1.7;color:#61758f;margin:9px 0 12px}
+.address-locator-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.commerce .address-locate-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #b8cdea;border-radius:7px;background:#fff;color:#264f90;padding:10px 13px;font-size:11px;font-weight:700;line-height:1.4}
+.commerce .address-locate-button:hover:not(:disabled){border-color:#5485ce;background:#edf4ff}
+.address-locate-button:focus-visible,.address-locate-cancel:focus-visible,.address-location-provider:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.commerce .address-locate-cancel{font-size:11px;color:#526781;padding:8px 3px;text-decoration:underline;text-underline-offset:3px}
+.address-locator .address-location-status{color:#355d96;margin-bottom:4px}
+.address-locator .address-location-error{color:#a43a3a;margin-bottom:5px}
+.address-location-result{border-top:1px solid #d9e6fb;margin-top:13px;padding-top:11px;color:#355d70}
+.address-location-result p{font-size:11px;line-height:1.7;margin:0 0 7px}
+.address-location-result p:first-child,.address-detected-area{display:flex;align-items:flex-start;gap:6px}
+.address-location-result svg{flex-shrink:0;margin-top:2px}
+.address-locator .address-location-provider{display:inline-block;font-size:10px;color:#647c9b;text-decoration:underline;text-underline-offset:3px;margin-top:11px}
+.address-locate-spinner{animation:address-locate-spin 1s linear infinite}
+@keyframes address-locate-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.address-locate-spinner{animation:none}}
+@media(max-width:540px){.address-locator{padding:13px}.commerce .address-locate-button{flex:1}}
 .commerce .form-fields{display:flex;flex-direction:column;gap:16px}
 .commerce fieldset.profile-fields{display:grid;gap:16px}
 .commerce .appointment-slots{display:flex;flex-wrap:wrap;gap:10px;padding:5px 0}
