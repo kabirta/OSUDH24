@@ -1,6 +1,7 @@
-import {useRef, useState, type FormEvent} from 'react';
-import {ShoppingBag, UserRound, Plus, Minus, Trash2, Check, ArrowRight, Download, LogOut, ShieldCheck} from 'lucide-react';
+import {useEffect, useRef, useState, type FormEvent} from 'react';
+import {ShoppingBag, UserRound, Plus, Minus, Trash2, Check, ArrowRight, Download, LogOut, ShieldCheck, LocateFixed, LoaderCircle, MapPin} from 'lucide-react';
 import type {BackendState, BackendActions, Profile, Order} from '@/lib/types';
+import {locateDeliveryAddress} from '@/lib/current-location';
 import {appointmentDate} from './doctors';
 
 const emptyProfile: Profile = {name: '', email: '', phone: '', address: '', city: '', pin: ''};
@@ -34,7 +35,17 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
   const [coupon, setCoupon] = useState('');
   const [applied, setApplied] = useState(false);
   const [pending, setPending] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState('');
+  const [locationResult, setLocationResult] = useState<{message: string; area: string; approximate: boolean} | null>(null);
   const mutationInProgress = useRef(false);
+  const locationRequest = useRef<AbortController | null>(null);
+  const locationVersion = useRef(0);
+  const active = useRef(true);
+  const formContext = `${state.auth.user?.id || 'guest'}:${mode}:${step}`;
+  const latestFormContext = useRef(formContext);
+  const previousFormContext = useRef(formContext);
+  latestFormContext.current = formContext;
   const disabled = busy || pending;
   const deliverable = state.deliveryAreas.some(area => area.id === draft.pin);
   const deliveryMessage = !state.deliveryAreas.length ? 'Ordering is currently unavailable. Delivery areas have not been added yet.' : !/^[1-9][0-9]{5}$/.test(draft.pin) ? 'Enter your delivery PIN code to check availability.' : deliverable ? `Delivery available to PIN ${draft.pin}.` : 'Sorry, we do not deliver to this PIN code yet.';
@@ -44,6 +55,77 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
   const discount = applied ? Math.round(subtotal * 0.1) : 0;
   const shipping = subtotal - discount >= 499 ? 0 : 49;
   const total = subtotal - discount + shipping;
+
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      locationVersion.current += 1;
+      locationRequest.current?.abort();
+      locationRequest.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (previousFormContext.current === formContext) return;
+    previousFormContext.current = formContext;
+    cancelAddressLookup();
+  }, [formContext]);
+
+  function cancelAddressLookup() {
+    locationVersion.current += 1;
+    locationRequest.current?.abort();
+    locationRequest.current = null;
+    if (active.current) {
+      setLocating(false);
+      setLocationError('');
+      setLocationResult(null);
+    }
+  }
+
+  async function useCurrentLocation() {
+    if (locationRequest.current || mutationInProgress.current || disabled) return;
+    const controller = new AbortController();
+    const version = ++locationVersion.current;
+    const context = formContext;
+    locationRequest.current = controller;
+    const isCurrent = () => active.current && !controller.signal.aborted
+      && version === locationVersion.current && context === latestFormContext.current;
+    setLocating(true);
+    setLocationError('');
+    setLocationResult(null);
+    try {
+      const result = await locateDeliveryAddress({signal: controller.signal});
+      if (!isCurrent()) return;
+      const city = result.city?.trim();
+      const pin = result.pin?.trim();
+      const complete = !!city && !!pin;
+      // A partial lookup must not combine a newly detected city with an old PIN.
+      // The provider identifies an area, not a delivery-ready house or street.
+      if (complete) setDraft(current => isCurrent() ? {...current, city, pin} : current);
+      setLocationResult({
+        message: complete
+          ? 'City and PIN added. Check your house/flat, street address and PIN before continuing.'
+          : 'We found your area but could not confirm both the city and PIN. Enter your full address, city and PIN manually.',
+        area: [...new Set([result.address?.trim(), city].filter(Boolean))].join(', '),
+        approximate: result.accuracy > 200,
+      });
+    } catch (cause) {
+      if (!isCurrent()) return;
+      setLocationError(cause instanceof Error ? cause.message : 'We could not find your location. Enter your address manually or try again.');
+    } finally {
+      if (isCurrent()) {
+        locationRequest.current = null;
+        setLocating(false);
+      }
+    }
+  }
+
+  function editField(key: keyof Profile, value: string) {
+    // Typing takes priority over any GPS or address response still in flight.
+    if (key === 'address' || key === 'city' || key === 'pin') cancelAddressLookup();
+    setDraft(current => ({...current, [key]: value}));
+  }
 
   async function run(action: () => Promise<void>, successMessage = '') {
     if (mutationInProgress.current || busy) return;
@@ -64,11 +146,13 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
 
   function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (locationRequest.current) return;
     void run(() => actions.saveProfile(draft), 'Profile and delivery address saved.');
   }
 
   function checkout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (locationRequest.current) return;
     if (!deliverable) {setError(deliveryMessage); return;}
     void run(async () => {
       const order = await actions.placeOrder(draft, applied ? 'WELCOME10' : '');
@@ -78,6 +162,7 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
   }
 
   function deleteProfile() {
+    cancelAddressLookup();
     if (!window.confirm('Clear your saved profile, demo order history, appointments and uploaded prescriptions? Your sign-in and cart will stay.')) return;
     void run(async () => {
       await actions.deleteProfile();
@@ -86,6 +171,26 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
   }
 
   const fields = (
+    <>
+    <div className="address-locator">
+      <div className="address-locator-heading"><LocateFixed size={18} /><b>Find your delivery area</b></div>
+      <p>With your permission, your location and IP are sent to BigDataCloud to find your area and improve its location data. You can also enter your address below.</p>
+      <div className="address-locator-actions">
+        <button type="button" className="address-locate-button" disabled={disabled || locating} onClick={() => void useCurrentLocation()}>
+          {locating ? <LoaderCircle size={16} className="address-locate-spinner" /> : <LocateFixed size={16} />}
+          {locating ? 'Finding your address…' : 'Use current location'}
+        </button>
+        {locating && <button type="button" className="address-locate-cancel" aria-label="Cancel location lookup" onClick={cancelAddressLookup}>Cancel</button>}
+      </div>
+      {locating && <p className="address-location-status" role="status">Allow location access if your browser asks. You can cancel or type your address to continue manually.</p>}
+      {locationError && <p className="address-location-error" role="alert">{locationError}</p>}
+      {locationResult && <div className="address-location-result" role="status">
+        <p><Check size={15} />{locationResult.message}</p>
+        {locationResult.area && <p className="address-detected-area"><MapPin size={14} /><span>Detected area: {locationResult.area}</span></p>}
+        {locationResult.approximate && <p>Your location is approximate. Check the area and PIN carefully.</p>}
+      </div>}
+      <a className="address-location-provider" href="https://www.bigdatacloud.com/docs/free-api/free-reverse-geocode-to-city-api" target="_blank" rel="noopener noreferrer">Location lookup by BigDataCloud</a>
+    </div>
     <div className="profile-fields">
       {profileFields.map(({key, label, type, autoComplete}) => (
         <label key={key}>
@@ -99,11 +204,12 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
             minLength={key === 'address' ? 5 : undefined}
             maxLength={key === 'phone' ? 10 : key === 'pin' ? 6 : key === 'name' ? 100 : 200}
             inputMode={key === 'phone' || key === 'pin' ? 'numeric' : undefined}
-            onChange={event => setDraft(current => ({...current, [key]: event.target.value}))}
+            onChange={event => editField(key, event.target.value)}
           />
         </label>
       ))}
     </div>
+    </>
   );
 
   const summary = (
@@ -134,14 +240,14 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
               <p>{state.auth.user.providers.map(provider => <span className="auth-provider-badge" key={provider}>{provider === 'google' ? 'Google' : 'Mobile OTP'}</span>)}</p>
               <small>Your verified sign-in details are separate from the contact details below.</small>
               {onManageLogin && state.auth.user.providers.length < 2 && <button disabled={disabled} className="secondary-action" onClick={onManageLogin}>Add a sign-in method <ArrowRight size={15} /></button>}
-              <button disabled={disabled} className="secondary-action" onClick={() => void run(() => actions.signOut())}><LogOut size={15} /> Sign out</button>
+              <button disabled={disabled} className="secondary-action" onClick={() => {cancelAddressLookup(); void run(() => actions.signOut());}}><LogOut size={15} /> Sign out</button>
             </div>
           )}
           <form onSubmit={saveProfile}>
             <h3>Personal details & delivery address</h3>
             <fieldset className="form-fields" disabled={disabled}>
               {fields}
-              <button className="primary">{pending ? 'Saving…' : 'Save profile'} <Check size={16} /></button>
+              <button disabled={locating} className="primary">{pending ? 'Saving…' : 'Save profile'} <Check size={16} /></button>
             </fieldset>
           </form>
 
@@ -222,7 +328,7 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
             </div>
           ) : step === 'checkout' ? (
             <>
-              <button disabled={disabled} className="secondary-action" onClick={() => setStep('bag')}>← Back to bag</button>
+              <button disabled={disabled} className="secondary-action" onClick={() => {cancelAddressLookup(); setStep('bag');}}>← Back to bag</button>
               <form onSubmit={checkout}>
                 <fieldset className="form-fields" disabled={disabled}>
                   {fields}
@@ -230,7 +336,7 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
                   <div className="payment-note"><b>Demo payment</b><p>No card or UPI details needed. This checkout creates a saved sample order.</p></div>
                   <label className="confirm-check"><input type="checkbox" required />I understand this is a demo order with no payment or delivery.</label>
                   <p role="status" className="form-message">{deliveryMessage}</p>
-                  <button disabled={!deliverable || disabled} className="primary">{pending ? 'Placing order…' : `Place demo order · ${money(total)}`} <ArrowRight size={16} /></button>
+                  <button disabled={!deliverable || disabled || locating} className="primary">{pending ? 'Placing order…' : `Place demo order · ${money(total)}`} <ArrowRight size={16} /></button>
                 </fieldset>
               </form>
             </>
