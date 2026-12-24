@@ -24,17 +24,18 @@ interface Props {
   onBrowse: () => void;
   onManageLogin?: () => void;
   onLogin?: () => void;
+  initialCoupon?: string;
 }
 
-export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, onLogin}: Props) {
+export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, onLogin, initialCoupon = ''}: Props) {
   const {products, cart, profile, orders, appointments, doctors, prescriptions} = state;
   const [draft, setDraft] = useState({...profile, pin: profile.pin || state.locationPin});
   const [step, setStep] = useState<'bag' | 'checkout' | 'done'>('bag');
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(initialCoupon.trim().toUpperCase() === 'WELCOME10' ? 'WELCOME10 applied — 10% demo discount active.' : '');
   const [error, setError] = useState('');
   const [confirmed, setConfirmed] = useState<Order | null>(null);
-  const [coupon, setCoupon] = useState('');
-  const [applied, setApplied] = useState(false);
+  const [coupon, setCoupon] = useState(initialCoupon);
+  const [applied, setApplied] = useState(initialCoupon.trim().toUpperCase() === 'WELCOME10');
   const [pending, setPending] = useState(false);
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState('');
@@ -344,6 +345,23 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
             </>
           ) : (
             <>
+              <div className="delivery-progress-box">
+                {subtotal - discount >= 499 ? (
+                  <div className="delivery-progress-text">✓ Free West Bengal demo delivery unlocked!</div>
+                ) : (
+                  <>
+                    <div className="delivery-progress-text">
+                      Add <strong>{money(499 - (subtotal - discount))}</strong> more for free West Bengal demo delivery
+                    </div>
+                    <div className="delivery-progress-track">
+                      <div
+                        className="delivery-progress-fill"
+                        style={{width: `${Math.min(100, Math.round(((subtotal - discount) / 499) * 100))}%`}}
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
               {items.map(product => (
                 <div className="cart-row" key={product.id}>
                   <div>
@@ -362,6 +380,23 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
                   </div>
                 </div>
               ))}
+              {!applied && (
+                <div className="coupon-quick-chip">
+                  <span><strong>WELCOME10</strong> — Save 10% on your demo bag</span>
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => {
+                      setCoupon('WELCOME10');
+                      setApplied(true);
+                      setError('');
+                      setMessage('10% demo discount applied.');
+                    }}
+                  >
+                    Apply
+                  </button>
+                </div>
+              )}
               <form className="coupon-form" onSubmit={event => {
                 event.preventDefault();
                 const valid = coupon.trim().toUpperCase() === 'WELCOME10';
