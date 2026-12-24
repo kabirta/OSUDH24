@@ -701,9 +701,11 @@ export default function Admin() {
                                   ? ["orange", "blue", "green", "lime"]
                                   : [
                                       "Vitamins & supplements",
-                                      "Health devices",
+                                      "Diabetes care",
                                       "Skin & personal care",
                                       "Ayurveda & wellness",
+                                      "Mother & baby",
+                                      "Health devices",
                                     ]
                               ).map((v) => (
                                 <option key={v}>{v}</option>

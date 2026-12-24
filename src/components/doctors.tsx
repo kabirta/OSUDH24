@@ -13,15 +13,17 @@ interface Props {
   busy: boolean;
   actions: BackendActions;
   onProfile: () => void;
+  initialDoctorId?: string | null;
+  initialTime?: string;
 }
 
-export function Doctors({state, busy, actions, onProfile}: Props) {
+export function Doctors({state, busy, actions, onProfile, initialDoctorId = null, initialTime = ''}: Props) {
   const {doctors, availability, profile} = state;
   const [filter, setFilter] = useState('All');
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(initialDoctorId);
   const [details, setDetails] = useState<string | null>(null);
   const [date, setDate] = useState(availability.dates[0] || '');
-  const [time, setTime] = useState('');
+  const [time, setTime] = useState(initialTime);
   const [patient, setPatient] = useState(profile.name);
   const [confirmed, setConfirmed] = useState<Appointment | null>(null);
   const [error, setError] = useState('');
