@@ -29,9 +29,9 @@ import {
 import { AuthPanel } from '@/components/auth';
 import { Commerce } from '@/components/commerce';
 import { Doctors } from '@/components/doctors';
+import { LocationPicker } from '@/components/location-picker';
 import { ProductVisual } from '@/components/product-visual';
 import { useBackend } from '@/lib/use-backend';
-import { deliveryEligibility } from '../shared/delivery-region.mjs';
 
 const FALLBACK_HERO_PHOTO =
   'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=1200&q=85';
@@ -86,13 +86,6 @@ const QUICK_SEARCH_CHIPS = [
   { label: 'Aloe Vera Gel', term: 'aloe' },
 ] as const;
 
-const SAMPLE_WB_PINS = [
-  { pin: '700001', label: 'Kolkata' },
-  { pin: '711101', label: 'Howrah' },
-  { pin: '734001', label: 'Siliguri' },
-  { pin: '713201', label: 'Durgapur' },
-] as const;
-
 const DOCTOR_AVATAR_STYLES = [
   'bg-blue-50 text-[#1E4FA8] border-blue-200',
   'bg-emerald-50 text-[#0F8C4A] border-emerald-200',
@@ -128,7 +121,7 @@ function App() {
   const [filter, setFilter] = useState('All');
   const [panel, setPanel] = useState<string | null>(null);
   const [authReturn, setAuthReturn] = useState('account');
-  const [pin, setPin] = useState('');
+  const [locationGeneration, setLocationGeneration] = useState(0);
   const [notice, setNotice] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [couponPrefill, setCouponPrefill] = useState('');
@@ -137,9 +130,9 @@ function App() {
   const [pickedSlots, setPickedSlots] = useState<Record<string, string>>({});
 
   const fileInput = useRef<HTMLInputElement>(null);
+  const locationGenerationRef = useRef(0);
 
   const locationLabel = state.locationPin ? `PIN ${state.locationPin}` : 'Select WB PIN';
-  const locationEligibility = deliveryEligibility(pin);
   const count = Object.values(cart).reduce((sum, qty) => sum + qty, 0);
   const requiresSignIn =
     !!panel && ['account', 'doctors', 'prescription'].includes(panel) && !state.auth.user;
@@ -195,7 +188,7 @@ function App() {
   };
 
   const openLocationModal = () => {
-    setPin(state.locationPin);
+    setLocationGeneration(++locationGenerationRef.current);
     setPanel('location');
   };
 
@@ -1425,73 +1418,19 @@ function App() {
                   onContinue={() => setPanel(null)}
                 />
               ) : panel === 'location' ? (
-                <>
-                  <MapPin className="modal-icon" />
-                  <h2>Where should care reach you?</h2>
-                  <p>
-                    Demo checkout accepts 1,131 verified West Bengal PIN codes. Enter your
-                    6-digit PIN code below to check availability. No delivery takes place.
-                  </p>
-                  <div className="flex flex-wrap gap-2 mb-4">
-                    {SAMPLE_WB_PINS.map(item => (
-                      <button
-                        key={item.pin}
-                        type="button"
-                        onClick={() => setPin(item.pin)}
-                        className="rounded-lg border border-slate-200 bg-slate-50 hover:border-[#1E4FA8] hover:text-[#1E4FA8] px-3 py-1.5 text-xs font-semibold text-slate-700 transition"
-                      >
-                        {item.pin} · {item.label}
-                      </button>
-                    ))}
-                  </div>
-                  <form
-                    onSubmit={async e => {
-                      e.preventDefault();
-                      if (
-                        locationEligibility.available &&
-                        (await perform(
-                          () => actions.saveLocation(pin),
-                          'Delivery is available in your area. Location saved.',
-                        ))
-                      ) {
-                        setPanel(null);
-                      }
-                    }}
-                  >
-                    <input
-                      required
-                      pattern="[0-9]{6}"
-                      maxLength={6}
-                      inputMode="numeric"
-                      aria-label="Delivery PIN code"
-                      placeholder="Enter 6-digit West Bengal PIN code"
-                      value={pin}
-                      onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      aria-describedby="location-delivery-status"
-                    />
-                    <p
-                      id="location-delivery-status"
-                      role="status"
-                      aria-live="polite"
-                      className={`text-sm font-medium ${
-                        pin.length === 6
-                          ? locationEligibility.available
-                            ? 'text-[#0F8C4A]'
-                            : 'text-red-600'
-                          : 'text-slate-500'
-                      }`}
-                    >
-                      {locationEligibility.message}
-                    </p>
-                    <button
-                      type="submit"
-                      className="primary w-full"
-                      disabled={busy || !locationEligibility.available}
-                    >
-                      Check &amp; save PIN <ArrowRight size={17} />
-                    </button>
-                  </form>
-                </>
+                <LocationPicker
+                  key={`${state.auth.user?.id || 'guest'}:${locationGeneration}`}
+                  initialPin={state.locationPin}
+                  busy={busy || loading || !!error}
+                  onSave={selectedPin => perform(
+                    () => actions.saveLocation(selectedPin),
+                    'Delivery is available in your area. Location saved.',
+                  )}
+                  onSaved={() => {
+                    if (locationGenerationRef.current !== locationGeneration) return;
+                    setPanel(current => current === 'location' ? null : current);
+                  }}
+                />
               ) : panel === 'cart' ? (
                 <Commerce
                   key={`cart-${state.auth.user?.id || 'guest'}-${couponPrefill}`}
