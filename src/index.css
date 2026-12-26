@@ -208,7 +208,8 @@ button:disabled {
   line-height: 1.25;
 }
 
-.modal > p {
+.modal > p,
+.location-picker > p {
   font-size: 14px;
   line-height: 1.65;
   color: var(--muted);
@@ -695,7 +696,8 @@ button:disabled {
   flex-wrap: wrap;
   gap: 10px;
 }
-.commerce .address-locate-button {
+.commerce .address-locate-button,
+.location-picker .address-locate-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -709,11 +711,13 @@ button:disabled {
   font-weight: 700;
   line-height: 1.3;
 }
-.commerce .address-locate-button:hover:not(:disabled) {
+.commerce .address-locate-button:hover:not(:disabled),
+.location-picker .address-locate-button:hover:not(:disabled) {
   border-color: var(--blue);
   background: #edf4ff;
 }
-.commerce .address-locate-cancel {
+.commerce .address-locate-cancel,
+.location-picker .address-locate-cancel {
   font-size: 13px;
   color: var(--muted);
   padding: 8px 4px;
@@ -761,6 +765,12 @@ button:disabled {
 }
 .address-locate-spinner {
   animation: address-locate-spin 1s linear infinite;
+}
+.address-locate-button:focus-visible,
+.address-locate-cancel:focus-visible,
+.address-location-provider:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
 }
 @keyframes address-locate-spin {
   to { transform: rotate(360deg); }
