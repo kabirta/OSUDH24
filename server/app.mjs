@@ -198,8 +198,11 @@ export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, d
                 await db.prepare('SELECT 1 AS healthy').get();
                 return json(res, 200, { status: 'ok', database: db.dialect });
             }
-            if (req.method === 'GET' && pathname === '/api/search')
-                return json(res, 200, await catalogSearch.search(parseSearchParams(new URL(req.url, 'http://127.0.0.1').searchParams)));
+            if (req.method === 'GET' && pathname === '/api/search') {
+                const params = new URL(req.url, 'http://127.0.0.1').searchParams;
+                if (process.env.VERCEL_ENV === 'preview') res.setHeader('X-Osudh-Search-Params', JSON.stringify([...new Set(params.keys())].map(key => ({key: /^[A-Za-z_.*-]{1,64}$/.test(key) ? key : 'other', count: params.getAll(key).length}))));
+                return json(res, 200, await catalogSearch.search(parseSearchParams(params)));
+            }
             if (req.method === 'GET' && pathname === '/api/brands')
                 return json(res, 200, await catalogSearch.brands());
             const browser = await auth.sessionFor(req, res);
