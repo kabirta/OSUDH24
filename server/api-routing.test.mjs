@@ -15,3 +15,9 @@ test('malformed captures cannot leave the API or retain the internal routing que
     assert.equal(apiRequestUrl(`/api?__osudh_path=${encodeURIComponent(path)}`), '/api/invalid-route');
   }
 });
+
+test('Vercel access metadata is removed before strict application query validation', () => {
+  assert.equal(apiRequestUrl('/api?__osudh_path=search&q=multivitmin&_vercel_share=opaque&x-vercel-protection-bypass=opaque&x-vercel-set-bypass-cookie=true'), '/api/search?q=multivitmin');
+  assert.equal(apiRequestUrl('/api/search?q=multivitmin&_vercel_share=opaque'), '/api/search?q=multivitmin');
+  assert.equal(apiRequestUrl('/api?__osudh_path=search&q=one&q=two&unknown=value&_vercel_share=opaque'), '/api/search?q=one&q=two&unknown=value');
+});
