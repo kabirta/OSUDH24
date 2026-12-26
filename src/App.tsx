@@ -31,6 +31,8 @@ import { Commerce } from '@/components/commerce';
 import { Doctors } from '@/components/doctors';
 import { LocationPicker } from '@/components/location-picker';
 import { ProductVisual } from '@/components/product-visual';
+import { BrandDirectory, SearchFeedback, SearchPagination } from '@/components/catalog-search';
+import { useBrands, useCatalogSearch } from '@/lib/use-catalog-search';
 import { useBackend } from '@/lib/use-backend';
 
 const FALLBACK_HERO_PHOTO =
@@ -119,6 +121,10 @@ function App() {
 
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('All');
+  const [brand, setBrand] = useState('');
+  const catalogVersion = JSON.stringify(products);
+  const catalogSearch = useCatalogSearch({ query, category: filter, brand, version: catalogVersion });
+  const brandDirectory = useBrands(catalogVersion);
   const [panel, setPanel] = useState<string | null>(null);
   const [authReturn, setAuthReturn] = useState('account');
   const [locationGeneration, setLocationGeneration] = useState(0);
@@ -183,6 +189,7 @@ function App() {
 
   const quickFind = (term: string) => {
     setFilter('All');
+    setBrand('');
     setQuery(term);
     document.getElementById('essentials')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
@@ -212,13 +219,7 @@ function App() {
   const displayCategory = (type: string) =>
     type === 'Ayurveda & wellness' ? 'Skin & personal care' : type;
 
-  const visibleProducts = products.filter(p => {
-    const category = displayCategory(p.type);
-    return (
-      (filter === 'All' || category === filter) &&
-      `${p.name} ${category} ${p.size}`.toLowerCase().includes(query.trim().toLowerCase())
-    );
-  });
+  const visibleProducts = catalogSearch.result?.products || [];
 
   const firstAvailableDate = availability.dates[0] || '';
   const isSlotBooked = (doctorId: string, slot: string) =>
@@ -295,7 +296,8 @@ function App() {
               <Search size={18} className="text-slate-400 shrink-0" />
               <input
                 aria-label="Search medicines and wellness products"
-                placeholder="Search medicines, vitamins, health devices…"
+                placeholder="Search medicines, brands or compositions…"
+                maxLength={120}
                 value={query}
                 onChange={e => setQuery(e.target.value)}
                 className="w-full bg-transparent text-sm text-[#0F1E36] placeholder:text-slate-400 focus:outline-none"
@@ -354,7 +356,8 @@ function App() {
               <Search size={17} className="text-slate-400 shrink-0" />
               <input
                 aria-label="Search medicines and wellness essentials"
-                placeholder="Search medicines & wellness essentials…"
+                placeholder="Search medicines, brands or compositions…"
+                maxLength={120}
                 value={query}
                 onChange={e => setQuery(e.target.value)}
                 className="w-full bg-transparent text-sm text-[#0F1E36] placeholder:text-slate-400 focus:outline-none"
@@ -388,6 +391,7 @@ function App() {
             >
               Medicines
             </button>
+            <button type="button" onClick={() => document.getElementById('brands')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="h-full inline-flex items-center whitespace-nowrap hover:text-[#1E4FA8]">Brands</button>
             <button
               type="button"
               onClick={() =>
@@ -717,7 +721,7 @@ function App() {
         <motion.section
           id="essentials"
           {...reveal}
-          className="py-12 bg-[#F7FAFD] border-y border-slate-200/75"
+          className="scroll-mt-36 py-12 bg-[#F7FAFD] border-y border-slate-200/75"
         >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex flex-wrap items-end justify-between gap-4 mb-5">
@@ -755,12 +759,12 @@ function App() {
               })}
             </div>
 
+            <div id="brands" className="scroll-mt-44 mb-6">
+              <BrandDirectory {...brandDirectory} selected={brand} onSelect={setBrand} onRetry={brandDirectory.retry} />
+            </div>
+            <SearchFeedback query={query} result={catalogSearch.result} loading={catalogSearch.loading} error={catalogSearch.error} onRetry={catalogSearch.retry} onSuggestion={setQuery} />
             {query.trim() && (
               <div className="mb-5 flex items-center gap-3 text-sm text-slate-600">
-                <span>
-                  Results for <strong className="text-[#0F1E36]">“{query.trim()}”</strong> (
-                  {visibleProducts.length})
-                </span>
                 <button
                   type="button"
                   onClick={() => setQuery('')}
@@ -803,6 +807,9 @@ function App() {
                           {product.name}
                         </h3>
                         <p className="mt-1 text-[13px] text-slate-500">{product.size}</p>
+                        {product.brand && <button type="button" onClick={() => setBrand(product.brand || '')} className="mt-2 text-xs font-semibold text-[#1E4FA8] hover:underline">{product.brand}</button>}
+                        {!!product.composition?.length && <p className="mt-2 text-xs leading-relaxed text-slate-600"><span className="font-semibold">Composition: </span>{product.composition.join(' + ')}</p>}
+                        {product.manufacturer && <p className="mt-1 text-xs text-slate-500">By {product.manufacturer}</p>}
                       </div>
 
                       <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between gap-2">
@@ -862,7 +869,7 @@ function App() {
               </div>
             ) : (
               !loading &&
-              !error && (
+              !error && !catalogSearch.loading && !catalogSearch.error && catalogSearch.result && (
                 <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center max-w-2xl mx-auto">
                   <div className="w-12 h-12 rounded-2xl bg-blue-50 text-[#1E4FA8] flex items-center justify-center mx-auto">
                     <Search size={22} />
@@ -889,6 +896,7 @@ function App() {
                       onClick={() => {
                         setQuery('');
                         setFilter('All');
+                        setBrand('');
                       }}
                       className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#0F1E36] px-5 py-2.5 text-sm font-bold transition"
                     >
@@ -898,6 +906,7 @@ function App() {
                 </div>
               )
             )}
+            <SearchPagination loading={catalogSearch.loading} hasMore={catalogSearch.hasMore} onLoadMore={catalogSearch.loadMore} />
           </div>
         </motion.section>
 
@@ -1550,7 +1559,8 @@ function App() {
                     your current coordinates and IP address are sent to BigDataCloud to suggest your
                     area, city and PIN. BigDataCloud uses location and IP signals to improve its
                     geolocation data. Osudh24 does not save GPS coordinates; review your house,
-                    street and PIN before saving an address. A browser cookie keeps your session
+                    street and PIN before saving an address. Product search text is sent to our
+                    configured Elasticsearch service to find catalog matches. A browser cookie keeps your session
                     separate from other visitors. You can clear saved profile data and history in
                     Profile. Signing out removes account data from this browser view. No real
                     payments, deliveries or consultations take place. External images and Google

@@ -11,7 +11,7 @@
     }
   },
   "rewrites": [
-    {"source": "/api/:path*", "destination": "/api?__osudh_path=:path*"},
+    {"source": "/api/:__osudh_path*", "destination": "/api?__osudh_path=:__osudh_path*"},
     {"source": "/((?!api(?:/|$)).*)", "destination": "/index.html"}
   ]
 }

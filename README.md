@@ -81,6 +81,37 @@ The free provider accepts only current, consented browser/device locations. Do n
 
 Loading states, disabled submit buttons and visible errors reflect actual API results. A failed request does not show a successful checkout or booking.
 
+## Medicine, composition and brand search
+
+The storefront searches product names, brands, compositions, manufacturer names and catalog aliases using Elasticsearch. It supports spelling mistakes, transposed letters, partial final words, category/brand filters and paginated results. Numeric strengths and number/unit pairs remain exact: a search for `500 mg` does not relax that strength to `650 mg`. Search suggestions are names from matching active catalog products. A matching composition or a similar name does not establish therapeutic equivalence.
+
+Under **Admin → Products**, enter the optional **Brand**, **Manufacturer**, **Composition** and **Search aliases** fields. Composition and aliases accept comma-separated values; quote a value containing a comma. Existing products continue to work with blank metadata. No brands or medicine compositions are inferred or added to the sample catalog. The A–Z brand directory shows actual active catalog brands and counts, and remains available when Elasticsearch is offline.
+
+### Set up hosted Elasticsearch
+
+The Vercel frontend/API connect to an external Elasticsearch deployment. Keep the existing Neon database for accounts, orders and the authoritative product catalog.
+
+1. In [Elastic Cloud](https://cloud.elastic.co/), create an **Elasticsearch** project, for example `osudh24-search`. Choose a region near the Vercel function and review the provider's pricing before enabling paid capacity.
+2. Open the project's connection details. Copy the **Elasticsearch endpoint** and create a **project API key**. The organization/Cloud management API key is a different credential. See Elastic's [endpoint and API-key guide](https://www.elastic.co/docs/solutions/search/set-up/api-key-and-endpoints).
+3. Add `ELASTICSEARCH_URL` and `ELASTICSEARCH_API_KEY` to the ignored local `.env`. Use the HTTPS Elasticsearch endpoint, without credentials or query parameters in the URL. The key stays server-only; never prefix it with `VITE_`.
+4. Restart `pnpm dev`, then run `pnpm search:reindex` to index the configured database's public catalog. The command prints counts, never credentials or customer records. For a large catalog, use `pnpm search:reindex --max-batches 10000` (100 products per batch).
+5. Add the same server-only variables to the intended Vercel environment and redeploy. Set `ELASTICSEARCH_INDEX=osudh24-products-production-v1` for Production. Use a separate Preview database and `osudh24-products-preview-v1` for Preview. Local development defaults to `osudh24-products-local-v1`. Run indexing against the intended database/environment; a local SQLite reindex does not index the production Neon catalog.
+
+Use a key restricted to the intended index, with index read/write/create and mapping-read privileges (`read`, `write`, `create_index`, `view_index_metadata`). The application creates its strict catalog mapping automatically. It refuses an existing index with a different schema and never deletes an entire index. Change to a new versioned index name and reindex when introducing an incompatible mapping. The optional `ELASTICSEARCH_INDEX` must be a single concrete index name. Persistent Elasticsearch storage is managed by Elastic, while the API remains on Vercel.
+
+Admin product writes queue durable database revisions in the same transaction. Searches retry pending indexing in bounded batches outside database transactions; `search:reindex` explicitly drains the queue. Provider failures preserve pending updates. External document versions prevent an older indexing request from replacing a newer update. Search result details and prices are loaded from the current database; archived or deleted products are excluded even if an index is temporarily stale. An initial text search also initializes a new index, but indexing explicitly before launch avoids first-search setup latency.
+
+Only public product fields are indexed. Profiles, authentication identities, phone numbers, orders and prescription files are excluded. Text searches are sent to the configured Elasticsearch service for matching; the application does not store a search-history table. Elastic project logging/retention is controlled in your provider account.
+
+Without valid Elasticsearch settings, browsing, brand filtering, carts and authentication continue to work. A text search shows a retryable unavailable message instead of pretending there are no matches. There is no alternate local fuzzy engine.
+
+Public, same-origin API routes (no account required):
+
+- `GET /api/search?q=paracetmol&brand=Example&category=All&limit=20&offset=0` returns `{products,total,query,engine,suggestions,limit,offset}`. `engine` is `elasticsearch` for a text query and `catalog` for empty-query browsing. Search is limited to 120 characters, pages to 50 products and offsets to 1000.
+- `GET /api/brands` returns `{brands:[{name,count}]}` from active catalog metadata.
+
+Run `pnpm test` and `pnpm build` for the automated checks. Tests use temporary databases and mocked provider responses by default; they never index the production database or contact authentication/SMS providers. To verify the query against a disposable local Elasticsearch instance, run `TEST_ELASTICSEARCH_URL=http://127.0.0.1:9200 node --test server/elasticsearch-live.test.mjs` (optional `TEST_ELASTICSEARCH_API_KEY`). This opt-in test uses a randomly named synthetic catalog index, removes only that index afterward, and never reads application Elasticsearch credentials or the application database.
+
 ## Google and mobile sign-in
 
 Fill the ignored `.env` file using the fields in `.env.example`, then restart `pnpm dev` (or rebuild and restart `pnpm start`). Empty settings disable the corresponding provider with a clear message; there are no demo tokens or bypass codes.

@@ -60,6 +60,10 @@ const blankProduct = {
   color: "green",
   label: "",
   sub: "",
+  brand: "",
+  manufacturer: "",
+  composition: "",
+  aliases: "",
   archived: false,
 };
 const blankDoctor = {
@@ -73,6 +77,65 @@ const blankDoctor = {
   initials: "",
   archived: false,
 };
+const metadataFields = ["brand", "manufacturer", "composition", "aliases"];
+const listMetadataFields = ["composition", "aliases"];
+type Editor = Record<string, string | number | boolean>;
+
+function metadataListText(value: unknown) {
+  return Array.isArray(value)
+    ? value.filter((entry): entry is string => typeof entry === "string")
+      .map(entry => /[,"\r\n]/.test(entry) ? `"${entry.replaceAll('"', '""')}"` : entry)
+      .join(", ")
+    : "";
+}
+
+function metadataListValues(value: string) {
+  const values: string[] = [];
+  let current = "", quoted = false, afterQuote = false;
+  const push = () => {
+    if (current.trim()) values.push(current.trim());
+    current = "";
+    afterQuote = false;
+  };
+  for (let index = 0; index < value.length; index += 1) {
+    const char = value[index];
+    if (quoted) {
+      if (char === '"') {
+        if (value[index + 1] === '"') {current += '"'; index += 1;}
+        else {quoted = false; afterQuote = true;}
+      } else current += char;
+    } else if (char === ",") push();
+    else if (afterQuote) {
+      if (char.trim()) throw new Error("Separate composition and alias entries with commas. Put entries containing commas inside double quotes.");
+    } else if (char === '"' && !current.trim()) {current = ""; quoted = true;}
+    else current += char;
+  }
+  if (quoted) throw new Error("Close the double quote in the composition or search aliases field.");
+  push();
+  return values;
+}
+
+function catalogEditor(item: Record<string, unknown>, product: boolean): Editor {
+  return {
+    archived: false,
+    ...item,
+    ...(product ? {
+      brand: typeof item.brand === "string" ? item.brand : "",
+      manufacturer: typeof item.manufacturer === "string" ? item.manufacturer : "",
+      composition: metadataListText(item.composition),
+      aliases: metadataListText(item.aliases),
+    } : {}),
+  } as Editor;
+}
+
+function catalogPayload(editing: Editor, product: boolean) {
+  return product ? {
+    ...editing,
+    composition: metadataListValues(String(editing.composition || "")),
+    aliases: metadataListValues(String(editing.aliases || "")),
+  } : editing;
+}
+
 async function request<T>(
   path: string,
   account: string,
@@ -108,10 +171,7 @@ export default function Admin() {
   const [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false);
-  const [editing, setEditing] = useState<Record<
-    string,
-    string | number | boolean
-  > | null>(null);
+  const [editing, setEditing] = useState<Editor | null>(null);
   const editorOpen = Boolean(editing);
   useEffect(() => {
     if (!editorOpen) return;
@@ -427,6 +487,9 @@ export default function Admin() {
                                   {section === "orders" && (
                                     <small>{String(item.address)}</small>
                                   )}
+                                  {section === "products" && Boolean(item.brand) && (
+                                    <small>Brand: {String(item.brand)}</small>
+                                  )}
                                   {section === "prescriptions" &&
                                     prescription.notes && (
                                       <small>{prescription.notes}</small>
@@ -462,13 +525,7 @@ export default function Admin() {
                                       <button
                                         disabled={busy}
                                         onClick={() =>
-                                          setEditing({
-                                            archived: false,
-                                            ...item,
-                                          } as Record<
-                                            string,
-                                            string | number | boolean
-                                          >)
+                                          setEditing(catalogEditor(item, section === "products"))
                                         }
                                       >
                                         Edit details
@@ -648,13 +705,20 @@ export default function Admin() {
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
+                    let payload;
+                    try {
+                      payload = catalogPayload(editing, section === "products");
+                    } catch (cause) {
+                      setError(cause instanceof Error ? cause.message : "Check the product details.");
+                      return;
+                    }
                     const path = `/${section}${editing.id ? `/${editing.id}` : ""}`;
                     if (
                       await perform(() =>
                         request(
                           path,
                           account,
-                          editing,
+                          payload,
                           editing.id ? "PUT" : "POST",
                         ),
                       )
@@ -671,7 +735,11 @@ export default function Admin() {
                             ? "Original price (₹)"
                             : key === "archived"
                               ? "Archive (hide from storefront)"
-                              : key.charAt(0).toUpperCase() + key.slice(1)}
+                              : key === "composition"
+                                ? "Composition / active ingredients (comma-separated)"
+                                : key === "aliases"
+                                  ? "Search aliases (comma-separated)"
+                                  : key.charAt(0).toUpperCase() + key.slice(1)}
                           {typeof value === "boolean" ? (
                             <input
                               type="checkbox"
@@ -711,10 +779,11 @@ export default function Admin() {
                                 <option key={v}>{v}</option>
                               ))}
                             </select>
-                          ) : ["notes", "about", "label"].includes(key) ? (
+                          ) : ["notes", "about", "label", ...listMetadataFields].includes(key) ? (
                             <textarea
-                              required={key !== "notes"}
-                              maxLength={key === "notes" ? 2000 : 1000}
+                              required={key !== "notes" && !listMetadataFields.includes(key)}
+                              maxLength={key === "notes" ? 2000 : listMetadataFields.includes(key) ? 5000 : 1000}
+                              placeholder={key === "composition" ? "Use verified ingredient names and strengths" : key === "aliases" ? "Alternative spellings or common product names" : undefined}
                               value={String(value)}
                               onChange={(e) =>
                                 setEditing({
@@ -725,8 +794,8 @@ export default function Admin() {
                             />
                           ) : (
                             <input
-                              required
-                              maxLength={1000}
+                              required={!metadataFields.includes(key)}
+                              maxLength={key === "brand" ? 120 : key === "manufacturer" ? 160 : 1000}
                               type={
                                 typeof value === "number" ? "number" : "text"
                               }
