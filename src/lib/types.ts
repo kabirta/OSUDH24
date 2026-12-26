@@ -8,6 +8,10 @@ export interface Product {
   color: string;
   label: string;
   sub: string;
+  brand?: string;
+  manufacturer?: string;
+  composition?: string[];
+  aliases?: string[];
 }
 
 export interface Doctor {

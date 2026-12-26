@@ -2,6 +2,7 @@ import { deliveryAreas, requireWestBengalPin } from "./delivery.mjs";
 import { appointmentDates, appointmentTimes } from "./catalog.mjs";
 import { randomUUID } from "node:crypto";
 import { HttpError } from "./errors.mjs";
+import { normalizeCatalogMetadata } from "./catalog-metadata.mjs";
 
 const orderStatuses = [
   "Demo placed",
@@ -25,7 +26,7 @@ function number(value, field) {
     throw new HttpError(422, `Enter a valid whole-number ${field}.`);
   return value;
 }
-export function catalogItem(kind, body, id) {
+export function catalogItem(kind, body, id, previous = {}) {
   const item = {
     id,
     name: clean(body.name, "name"),
@@ -44,6 +45,7 @@ export function catalogItem(kind, body, id) {
         422,
         "Original price must be positive and at least the sale price.",
       );
+    Object.assign(item, normalizeCatalogMetadata(body, previous));
   } else {
     for (const key of [
       "specialty",
@@ -70,6 +72,7 @@ export async function handleAdmin({
   json,
   adminUserIds,
   adminGoogleEmails = [],
+  onProductChanged,
 }) {
   await auth.requireAuthenticated(browser);
   const googleAccount = adminGoogleEmails.length ? await db.prepare("SELECT u.email FROM users u JOIN auth_identities i ON i.user_id = u.id WHERE u.id = ? AND i.provider = 'google'").get(browser.userId) : null;
@@ -156,12 +159,12 @@ export async function handleAdmin({
               ).maximum,
             ) + 1
           : randomUUID();
-      if (
-        pathId &&
-        !(await db.prepare(`SELECT id FROM ${kind} WHERE id = ?`).get(id))
-      )
+      const previous = pathId
+        ? await db.prepare(`SELECT data FROM ${kind} WHERE id = ?`).get(id)
+        : null;
+      if (pathId && !previous)
         throw new HttpError(404, "Record not found.");
-      const value = catalogItem(kind, body, id);
+      const value = catalogItem(kind, body, id, previous ? JSON.parse(previous.data) : {});
       await db
         .prepare(
           `INSERT INTO ${kind}(id,data) VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data = excluded.data`,
@@ -169,6 +172,8 @@ export async function handleAdmin({
         .run(id, JSON.stringify(value));
       if (kind === "products" && value.archived)
         await db.prepare("DELETE FROM cart WHERE product_id = ?").run(id);
+      if (kind === "products" && onProductChanged)
+        await onProductChanged(id, db);
       return value;
     });
     return json(res, req.method === "POST" ? 201 : 200, { item });

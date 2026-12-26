@@ -1,5 +1,7 @@
 import { requireDelivery } from './delivery.mjs';
 import { handleAdmin } from './admin.mjs';
+import { createElasticsearch } from './elasticsearch.mjs';
+import { createCatalogSearch, parseSearchParams } from './catalog-search.mjs';
 import { createServer } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, statSync } from 'node:fs';
@@ -163,7 +165,7 @@ function serveFrontendFile(req, res, pathname, distPath) {
     else
         createReadStream(target).on('error', () => res.destroy()).pipe(res);
 }
-export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, databaseSchema, distPath = 'dist', authProviders, now = Date.now, allowedOrigins = [], secureCookies = false, trustedClientIpHeader = null, serveFrontend = true, enforcePostgres = false, adminUserIds = (process.env.ADMIN_USER_IDS || "").split(",").map(id => id.trim()).filter(Boolean), adminGoogleEmails = (process.env.ADMIN_GOOGLE_EMAILS || "").split(",").map(email => email.trim().toLowerCase()).filter(Boolean) } = {}) {
+export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, databaseSchema, distPath = 'dist', authProviders, searchEngine, now = Date.now, allowedOrigins = [], secureCookies = false, trustedClientIpHeader = null, serveFrontend = true, enforcePostgres = false, adminUserIds = (process.env.ADMIN_USER_IDS || "").split(",").map(id => id.trim()).filter(Boolean), adminGoogleEmails = (process.env.ADMIN_GOOGLE_EMAILS || "").split(",").map(email => email.trim().toLowerCase()).filter(Boolean) } = {}) {
     let contextPromise;
     function getContext() {
         if (!contextPromise)
@@ -174,7 +176,8 @@ export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, d
                 await db.prepare('CREATE TABLE IF NOT EXISTS prescription_reviews (prescription_id TEXT PRIMARY KEY REFERENCES prescriptions(id) ON DELETE CASCADE, status TEXT NOT NULL, notes TEXT NOT NULL)').run();
                 const auth = createAuthManager({ db, providers: authProviders || createAuthProviders(), now, secureCookies,
                     clientAddress: req => clientAddress(req, trustedClientIpHeader) });
-                return { db, auth };
+                const catalogSearch = await createCatalogSearch({ db, engine: searchEngine || createElasticsearch() });
+                return { db, auth, catalogSearch };
             })().catch(error => { contextPromise = undefined; throw error; });
         return contextPromise;
     }
@@ -190,17 +193,21 @@ export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, d
                     throw new HttpError(404, 'API route not found.');
                 return serveFrontendFile(req, res, pathname, distPath);
             }
-            const { db, auth } = await getContext();
+            const { db, auth, catalogSearch } = await getContext();
             if (req.method === 'GET' && pathname === '/api/health') {
                 await db.prepare('SELECT 1 AS healthy').get();
                 return json(res, 200, { status: 'ok', database: db.dialect });
             }
+            if (req.method === 'GET' && pathname === '/api/search')
+                return json(res, 200, await catalogSearch.search(parseSearchParams(new URL(req.url, 'http://127.0.0.1').searchParams)));
+            if (req.method === 'GET' && pathname === '/api/brands')
+                return json(res, 200, await catalogSearch.brands());
             const browser = await auth.sessionFor(req, res);
             const expectedAccount = req.headers['x-account-id'];
             if (expectedAccount !== undefined && expectedAccount !== (browser.userId || 'guest')) {
                 throw new HttpError(401, 'Your sign-in changed in another tab. Please refresh before continuing.');
             }
-            if (pathname === '/api/admin' || pathname.startsWith('/api/admin/')) return await handleAdmin({ req, res, pathname, db, auth, browser, readJson, json, adminUserIds, adminGoogleEmails });
+            if (pathname === '/api/admin' || pathname.startsWith('/api/admin/')) return await handleAdmin({ req, res, pathname, db, auth, browser, readJson, json, adminUserIds, adminGoogleEmails, onProductChanged: (id, tx) => catalogSearch.queueProduct(id, tx) });
             const sessionId = browser.ownerId;
             const state = async () => snapshotAsync(db, browser.ownerId, await auth.authState(browser));
             const done = async (extra = {}, status = 200) => json(res, status, { state: await state(), ...extra });
