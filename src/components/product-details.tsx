@@ -32,7 +32,17 @@ export function ProductDetails({product: initialProduct, busy, onClose, onAdd}: 
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {event.preventDefault(); onClose();}
       if (event.key !== 'Tab' || !dialog.current) return;
-      const focusable = Array.from(dialog.current.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input:not(:disabled),[tabindex="0"]'));
+      const focusable = Array.from(dialog.current.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input:not(:disabled),summary,[tabindex="0"]'))
+        .filter(element => {
+          if (!element.getClientRects().length) return false;
+          // Closed native disclosures can still report a layout box for hidden children.
+          // Their own summary remains in the keyboard order; their contents do not.
+          for (let ancestor = element.parentElement; ancestor && ancestor !== dialog.current; ancestor = ancestor.parentElement) {
+            if (ancestor.tagName === 'DETAILS' && !ancestor.hasAttribute('open')
+              && element !== ancestor.querySelector(':scope > summary')) return false;
+          }
+          return true;
+        });
       const first = focusable[0], last = focusable.at(-1);
       if (!first) {event.preventDefault(); dialog.current.focus(); return;}
       if (!focusable.includes(document.activeElement as HTMLElement)) {event.preventDefault(); (event.shiftKey ? last : first)?.focus();}
@@ -77,7 +87,7 @@ export function ProductDetails({product: initialProduct, busy, onClose, onAdd}: 
 
   return <div className="product-detail-backdrop" onClick={event => {if (event.target === event.currentTarget) onClose();}}>
     <section ref={dialog} tabIndex={-1} className="product-detail-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-      <button type="button" className="product-detail-close" aria-label="Close product details" onClick={onClose}><X size={22} /></button>
+      <button type="button" className="product-detail-close" aria-label="Close product details" onClick={onClose}><X size={18} /></button>
       <div className="product-detail-layout">
         <div className="product-detail-gallery">
           <div className="product-detail-photo">
@@ -87,33 +97,38 @@ export function ProductDetails({product: initialProduct, busy, onClose, onAdd}: 
           {visibleImages.length > 1 && <div className="product-detail-thumbnails" role="group" aria-label="Product images">
             {visibleImages.map((item, index) => <button type="button" key={item.id} aria-label={`View product image ${index + 1}`} aria-pressed={activeImage?.id === item.id} onClick={() => setSelected(item.id)}><img src={item.url} alt="" loading="lazy" onError={() => setFailedImages(previous => [...previous, item.id])} /></button>)}
           </div>}
-          {loading && <p className="product-detail-status" role="status"><LoaderCircle size={15} className="catalog-search-spinner" />Loading product details…</p>}
+          {loading && <p className="product-detail-status" role="status"><LoaderCircle size={15} className="catalog-search-spinner" />Loading details…</p>}
           {error && <div className="product-detail-error" role="alert"><p>{error}</p><button type="button" onClick={() => setAttempt(value => value + 1)}>Try again</button></div>}
         </div>
         <div className="product-detail-info">
-          <p className="product-detail-category">{product.type}</p>
           <h2 id={titleId}>{product.name}</h2>
           <p className="product-detail-pack">{product.size}</p>
-          <dl className="product-detail-facts">
-            {product.brand && <><dt>Brand</dt><dd>{product.brand}</dd></>}
-            {product.manufacturer && <><dt>Manufacturer</dt><dd>{product.manufacturer}</dd></>}
-            {!!product.composition?.length && <><dt>Composition</dt><dd>{product.composition.join(' + ')}</dd></>}
-          </dl>
-          {product.description && <div className="product-detail-description"><h3>About this product</h3><p>{product.description}</p></div>}
+          {!!product.composition?.length && <dl className="product-detail-composition">
+            <dt>Composition</dt><dd>{product.composition.join(' + ')}</dd>
+          </dl>}
+          {source?.prescriptionRequired === true && <p className="product-detail-rx">Prescription required</p>}
           <div className="product-detail-pricing">
-            {!pricing.priceUnavailable && <span>{pricing.mrpOnly ? 'MRP' : 'Price'}</span>}<strong>{money(product.price)}</strong>
-            {pricing.savings > 0 && <><del>MRP {money(product.old)}</del><small>{pricing.discountPct}% off · Save {money(pricing.savings)}</small></>}
+            {pricing.mrpOnly && <span>MRP</span>}<strong>{money(product.price)}</strong>
+            {pricing.savings > 0 && <><del>MRP {money(product.old)}</del><small>{pricing.discountPct}% off</small></>}
           </div>
-          {source && <div className="product-detail-source">
-            <h3>Tata 1mg reference</h3>
+          {stockPending && <p className="product-stock-pending" role="status">Osudh24 stock unverified</p>}
+          <button type="button" className="primary product-detail-add" disabled={busy || stockPending || pricing.priceUnavailable} onClick={() => onAdd(product.id)}>{stockPending || pricing.priceUnavailable ? 'Unavailable' : 'Add to cart'}</button>
+          {(product.brand || product.manufacturer || product.description) && <details className="product-detail-section">
+            <summary>Product information</summary>
+            {(product.brand || product.manufacturer) && <dl className="product-detail-facts">
+              {product.brand && <><dt>Brand</dt><dd>{product.brand}</dd></>}
+              {product.manufacturer && <><dt>Manufacturer</dt><dd>{product.manufacturer}</dd></>}
+            </dl>}
+            {product.description && <div className="product-detail-description"><p>{product.description}</p></div>}
+          </details>}
+          {source && <details className="product-detail-section product-detail-source">
+            <summary>Tata 1mg reference</summary>
             <p>{source.priceKind === 'unavailable' ? 'Price unavailable at capture' : [source.mrp !== null ? `MRP ${money(source.mrp)}` : '', source.salePrice !== null ? `Listed price ${money(source.salePrice)}` : ''].filter(Boolean).join(' · ')}</p>
             <p>Captured {sourceCapture(product) || 'date unavailable'}</p>
-            <p>Source availability: {source.availability === 'in_stock' ? 'In stock at capture' : source.availability === 'out_of_stock' ? 'Out of stock at capture' : 'Not confirmed'}</p>
-            {source.prescriptionRequired !== null && <p>{source.prescriptionRequired ? 'Prescription required' : 'Source lists no prescription requirement'}</p>}
+            <p>Stock at capture: {source.availability === 'in_stock' ? 'In stock' : source.availability === 'out_of_stock' ? 'Out of stock' : 'Not confirmed'}</p>
+            {source.prescriptionRequired === false && <p>Source lists no prescription requirement</p>}
             <a href={source.url} target="_blank" rel="noopener noreferrer">View source <ArrowUpRight size={14} /></a>
-          </div>}
-          {stockPending && <p className="product-stock-pending" role="status">Osudh24 stock awaiting review</p>}
-          <button type="button" className="primary product-detail-add" disabled={busy || stockPending || pricing.priceUnavailable} onClick={() => onAdd(product.id)}>{pricing.priceUnavailable ? 'Price unavailable' : stockPending ? 'Stock awaiting review' : 'Add to cart'}</button>
+          </details>}
         </div>
       </div>
     </section>

@@ -67,3 +67,12 @@ Applied [unslop-ui](https://github.com/felipebasurto/unslop-ui/blob/main/skills/
 - Shortened FAQs, navigation and footer copy. Demo checkout, stock restrictions, upload limits, privacy, help and contact paths remain.
 - Retained the royal blue and saffron palette. Checked desktop at 1440 pixels and mobile at 375 pixels, with no horizontal page overflow, plus category/brand navigation, loading/empty search, product details, upload access, doctor access and keyboard disclosures.
 - The 38 targeted frontend tests and production build passed.
+
+## Minimal product details follow-up
+
+- Kept name, pack size, full composition, prescription requirement, price and stock status visible. Full descriptions and manufacturer/brand information expand under “Product information.”
+- Moved unchanged source prices, capture date/location, captured availability and source link into “Tata 1mg reference.” Pricing rules and ordering restrictions remain unchanged.
+- Removed repeated category/price labels and savings copy. Cart actions use saffron; expandable sections and selected thumbnails use royal blue.
+- Reduced gallery/modal spacing. Checked 1440-pixel desktop and 375-pixel mobile layouts; the tested medicine view fits with both disclosures collapsed and no horizontal overflow.
+- Keyboard checks cover open/closed disclosures, Tab/Shift-Tab containment, Escape, scroll-lock cleanup and return focus. Hidden native-disclosure children are excluded explicitly because they can still report layout rectangles.
+- Gallery switching, source/description access and enabled/disabled cart states were checked. All 28 targeted product/search tests and the production build passed.
