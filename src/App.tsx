@@ -450,14 +450,7 @@ function App() {
         >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="store-catalog-heading">
-              <div>
-                <h2>
-                  Browse products
-                </h2>
-              </div>
-              <p>
-                Demo orders only.
-              </p>
+              <h2>Browse products</h2>
             </div>
 
             {/* Category Filter Pills */}
