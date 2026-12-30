@@ -232,12 +232,14 @@ export async function createCatalogSearch({db, engine}) {
     return {brands: rows.map(row => ({name: row.name, count: Number(row.count)})), total: Number(total.count), limit, offset};
   }
 
-  async function reindex({maxBatches = 1000, batchSize = BATCH_SIZE} = {}) {
+  async function reindex({maxBatches = 1000, batchSize = BATCH_SIZE, pendingOnly = false} = {}) {
     if (!Number.isSafeInteger(maxBatches) || maxBatches < 1 || maxBatches > 100000) throw new HttpError(422, 'Choose between 1 and 100000 indexing batches.');
     if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 500) throw new HttpError(422, 'Choose between 1 and 500 products per indexing batch.');
     try {
       const prepared = await prepareIndex();
-      const queued = prepared.queued ?? await db.transaction(queueAll);
+      const queued = prepared.queued ?? (pendingOnly
+        ? Number((await db.prepare('SELECT COUNT(*) AS count FROM catalog_search_documents WHERE pending = 1').get()).count)
+        : await db.transaction(queueAll));
       const summary = {queued, processed: 0, indexed: 0, deleted: 0, stale: 0, batches: 0};
       const receipts = [];
       let afterId = 0;

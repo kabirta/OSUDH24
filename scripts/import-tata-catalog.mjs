@@ -24,7 +24,7 @@ async function* jsonLines(path) {
 }
 const hasTable = (db, name) => !!db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(name);
 
-function inspectTarget(path) {
+function inspectTarget(path, sourceKeys = null) {
   const db = new DatabaseSync(path, {readOnly: true});
   try {
     for (const table of ['products', 'users', 'sessions', 'orders', 'cart']) if (!hasTable(db, table)) throw new Error('Target is not an existing Osudh24 SQLite database');
@@ -32,26 +32,34 @@ function inspectTarget(path) {
       const primary = db.prepare('PRAGMA table_info(catalog_import_images)').all().filter(field => field.pk).sort((a, b) => a.pk - b.pk).map(field => field.name);
       if (!same(primary, ['product_id', 'image_id'])) throw new Error('Catalog image schema needs review before import');
     }
-    const products = new Map(db.prepare('SELECT id,data FROM products').all().map(row => [Number(row.id), JSON.parse(row.data)]));
-    const sources = hasTable(db, 'catalog_import_sources') ? db.prepare('SELECT * FROM catalog_import_sources').all() : [];
+    const sourceTable = hasTable(db, 'catalog_import_sources');
+    const selected = sourceKeys ? ` WHERE source_key IN (${sourceKeys.map(() => '?').join(',')})` : '';
+    const sources = sourceTable ? db.prepare(`SELECT * FROM catalog_import_sources${selected}`).all(...(sourceKeys || [])) : [];
+    const ids = sources.map(row => Number(row.product_id));
+    const productFilter = sourceKeys && sourceTable ? ` WHERE id NOT IN (SELECT product_id FROM catalog_import_sources)${ids.length ? ` OR id IN (${ids.map(() => '?').join(',')})` : ''}` : '';
+    const products = new Map(db.prepare(`SELECT id,data FROM products${productFilter}`).all(...(sourceKeys && sourceTable ? ids : [])).map(row => [Number(row.id), JSON.parse(row.data)]));
     const images = new Map();
-    if (hasTable(db, 'catalog_import_images')) for (const row of db.prepare('SELECT * FROM catalog_import_images ORDER BY product_id,position').all()) {
+    if (hasTable(db, 'catalog_import_images') && (!sourceKeys || ids.length)) for (const row of db.prepare(`SELECT * FROM catalog_import_images${sourceKeys ? ` WHERE product_id IN (${ids.map(() => '?').join(',')})` : ''} ORDER BY product_id,position`).all(...(sourceKeys ? ids : []))) {
       const list = images.get(Number(row.product_id)) || [];
       list.push({id: row.image_id, relative: row.relative_path, mime: row.mime, size: Number(row.size), sha256: row.sha256, alt: row.alt});
       images.set(Number(row.product_id), list);
     }
     const counts = Object.fromEntries(['users', 'sessions', 'orders', 'cart'].map(table => [table, Number(db.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get().count)]));
-    return {products, sources: new Map(sources.map(row => [row.source_key, row])), images, counts};
+    return {products, sources: new Map(sources.map(row => [row.source_key, row])), images, counts,
+      totalProducts: Number(db.prepare('SELECT COUNT(*) AS n FROM products').get().n),
+      totalSources: sourceTable ? Number(db.prepare('SELECT COUNT(*) AS n FROM catalog_import_sources').get().n) : 0,
+      maximumId: Number(db.prepare('SELECT COALESCE(MAX(id),0) AS n FROM products').get().n)};
   } finally {db.close();}
 }
 
-function readFacts(path, limit) {
+function readFacts(path, limit, sourceKeys = null) {
   const db = new DatabaseSync(path, {readOnly: true});
   try {
     db.exec('BEGIN');
     const statuses = Object.fromEntries(db.prepare('SELECT status,COUNT(*) AS count FROM products GROUP BY status').all().map(row => [row.status, Number(row.count)]));
     const facts = [];
-    const rows = db.prepare("SELECT source_url,source_id,category,record_json FROM products WHERE status='matched' ORDER BY sequence LIMIT ?").all(limit || -1);
+    const keyFilter = sourceKeys ? ` AND ('tata1mg:' || category || ':' || source_id) IN (${sourceKeys.map(() => '?').join(',')})` : '';
+    const rows = db.prepare(`SELECT source_url,source_id,category,record_json FROM products WHERE status='matched'${keyFilter} ORDER BY sequence LIMIT ?`).all(...(sourceKeys || []), limit || -1);
     for (const row of rows) {
       const record = JSON.parse(row.record_json);
       if (row.source_url !== record.sourceUrl || String(row.source_id) !== String(record.sourceProductId) || row.category !== record.category) throw new Error('Collected record identity disagrees with metadata ledger');
@@ -66,33 +74,65 @@ export async function importTataCatalog({projectRoot = PROJECT, databasePath = '
   metadataPath = 'data/reference/1mg/product-details/full/metadata.sqlite',
   groupedPath = 'data/exports/catalog-685962/products-grouped.jsonl',
   ledgerPath = 'data/exports/catalog-685962/snapshot.jsonl',
+  imageCatalogPath = null, sourceKeys = null, backupPath: reuseBackup = null,
   imageRoot = 'data/reference/1mg/images', apply = false, limit = 0, log = () => {}} = {}) {
   if (!Number.isSafeInteger(limit) || limit < 0) throw new Error('Invalid import limit');
+  if (sourceKeys !== null && (!Array.isArray(sourceKeys) || !sourceKeys.length || sourceKeys.length > 1000
+    || new Set(sourceKeys).size !== sourceKeys.length || sourceKeys.some(key => !/^tata1mg:(?:drugs|otc):[1-9]\d*$/.test(key)))) throw new Error('Select between 1 and 1000 unique source product keys');
   const dataRoot = await realpath(resolve(projectRoot, 'data'));
   const target = await realpath(resolve(projectRoot, databasePath));
   if (!target.startsWith(dataRoot + sep) || !target.endsWith('.sqlite')) throw new Error('Import target must be a local SQLite file inside this project data directory');
   const metadata = await realpath(resolve(projectRoot, metadataPath));
   if (target === metadata) throw new Error('Source and target databases must differ');
-  const targetState = inspectTarget(target);
-  const {facts, statuses} = readFacts(metadata, limit);
+  const targetState = inspectTarget(target, sourceKeys);
+  const {facts, statuses} = readFacts(metadata, limit, sourceKeys);
+  if (sourceKeys && facts.length !== sourceKeys.length) throw new Error('Every selected product must have matched metadata');
   const report = {version: 1, mode: apply ? 'apply' : 'dry-run', startedAt: new Date().toISOString(), sourceStatuses: statuses,
     collected: facts.length, ready: 0, inserted: 0, updated: 0, unchanged: 0, localEditsPreserved: 0, rejected: 0,
     productsWithImages: 0, images: 0, uniqueImages: 0, imageBytes: 0, skippedImages: 0, issues: {}, examples: [],
-    existingProducts: targetState.products.size, preservedCounts: targetState.counts};
+    existingProducts: targetState.totalProducts, preservedCounts: targetState.counts};
   function issue(reason, key = '') {
     report.issues[reason] = (report.issues[reason] || 0) + 1;
     if (report.examples.length < 25) report.examples.push({reason, sourceKey: key});
   }
   const records = new Map();
-  const sourceKeys = new Set();
+  const identityKeys = new Set();
   for (const record of facts) {
     const identity = tataIdentity(record.sourceUrl);
-    if (records.has(record.sourceUrl) || sourceKeys.has(identity.key)) throw new Error('Duplicate collected source SKU');
-    sourceKeys.add(identity.key);
+    if (records.has(record.sourceUrl) || identityKeys.has(identity.key)) throw new Error('Duplicate collected source SKU');
+    identityKeys.add(identity.key);
     records.set(record.sourceUrl, {record, key: identity.key});
   }
   log(`Matching ${facts.length} verified product records to the saved image manifest.`);
   const wantedImages = new Set();
+  const ledger = new Map();
+  if (imageCatalogPath) {
+    const catalog = new DatabaseSync(await realpath(resolve(projectRoot, imageCatalogPath)), {readOnly: true});
+    try {
+      catalog.exec('PRAGMA busy_timeout=10000; BEGIN');
+      const images = catalog.prepare(`SELECT i.id,i.url,i.path,i.mime,i.bytes,i.sha256,s.title
+        FROM image_sources s JOIN images i ON i.id=s.image_id
+        WHERE s.product_url=? AND i.status='downloaded' ORDER BY s.rowid`);
+      for (const [url, entry] of records) {
+        const identity = tataIdentity(url);
+        const saved = {productUrl: url, sourceProductId: identity.id, category: identity.category, title: '', images: []};
+        for (const row of images.iterate(url)) {
+          const image = {imageId: row.id, imageUrl: row.url, productUrl: url, title: row.title,
+            file: row.path, mime: row.mime, bytes: Number(row.bytes), sha256: row.sha256};
+          // An image may legitimately be associated with multiple exact source URLs.
+          // The association is checked here; immutable physical identity is checked below.
+          saved.title ||= row.title;
+          saved.images.push(image);
+          wantedImages.add(image.imageId);
+          const prior = ledger.get(image.imageId);
+          if (prior && ['imageUrl', 'file', 'mime', 'bytes', 'sha256'].some(key => prior[key] !== image[key])) throw new Error('Conflicting physical image identity');
+          ledger.set(image.imageId, image);
+        }
+        entry.saved = saved;
+      }
+      catalog.exec('COMMIT');
+    } finally {catalog.close();}
+  } else {
   for await (const saved of jsonLines(resolve(projectRoot, groupedPath))) {
     const entry = records.get(saved.productUrl);
     if (!entry) continue;
@@ -100,17 +140,16 @@ export async function importTataCatalog({projectRoot = PROJECT, databasePath = '
     entry.saved = saved;
     for (const image of saved.images || []) wantedImages.add(image.imageId);
   }
-  const ledger = new Map();
   for await (const image of jsonLines(resolve(projectRoot, ledgerPath))) {
     if (!wantedImages.has(image.imageId)) continue;
     if (ledger.has(image.imageId)) throw new Error('Duplicate image ledger identity');
     ledger.set(image.imageId, image);
   }
+  }
   const physicalImages = await realpath(resolve(projectRoot, imageRoot));
   const verifiedImages = new Map();
   const prepared = [];
-  let nextId = 0;
-  for (const id of targetState.products.keys()) nextId = Math.max(nextId, id);
+  let nextId = targetState.maximumId;
   log(`Verifying ${wantedImages.size} downloaded images without copying image files.`);
   for (const entry of records.values()) {
     if (!entry.saved) {report.rejected++; issue('Product has no exact saved catalog match', entry.key); continue;}
@@ -127,7 +166,7 @@ export async function importTataCatalog({projectRoot = PROJECT, databasePath = '
     for (const saved of entry.saved.images || []) {
       if (seen.has(saved.imageId)) {report.skippedImages++; issue('Duplicate image within product', entry.key); continue;}
       seen.add(saved.imageId);
-      const image = ledger.get(saved.imageId);
+      const image = imageCatalogPath ? saved : ledger.get(saved.imageId);
       if (!image || image.productUrl !== entry.saved.productUrl || image.file !== saved.file || image.imageUrl !== saved.imageUrl || image.bytes !== saved.bytes) {
         report.skippedImages++; issue('Image ledger does not match exact product association', entry.key); continue;
       }
@@ -155,10 +194,15 @@ export async function importTataCatalog({projectRoot = PROJECT, databasePath = '
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const backups = resolve(dataRoot, 'backups');
     await mkdir(backups, {recursive: true, mode: 0o700});
-    const backupPath = resolve(backups, `local-before-tata-import-${stamp}.sqlite`);
-    const source = new DatabaseSync(target, {readOnly: true});
-    try {await backup(source, backupPath);} finally {source.close();}
-    await chmod(backupPath, 0o600);
+    const backupPath = reuseBackup ? await realpath(resolve(projectRoot, reuseBackup)) : resolve(backups, `local-before-tata-import-${stamp}.sqlite`);
+    if (reuseBackup) {
+      if (!backupPath.startsWith(backups + sep) || backupPath === target) throw new Error('Reused backup must be a private local backup inside data/backups');
+      inspectTarget(backupPath, sourceKeys);
+    } else {
+      const source = new DatabaseSync(target, {readOnly: true});
+      try {await backup(source, backupPath);} finally {source.close();}
+      await chmod(backupPath, 0o600);
+    }
     report.backup = `data/backups/${backupPath.split(sep).at(-1)}`;
     const db = await openStorage({databasePath: target});
     try {
@@ -189,14 +233,14 @@ export async function importTataCatalog({projectRoot = PROJECT, databasePath = '
         });
         if (offset % 2000 === 0) log(`Saved ${Math.min(offset + 250, prepared.length)}/${prepared.length} products.`);
       }
-      const after = inspectTarget(target);
+      const after = inspectTarget(target, sourceKeys);
       if (!same(after.counts, targetState.counts)) throw new Error('Existing account/order/cart counts changed during import');
       const mappedIds = new Set([...targetState.sources.values()].map(row => Number(row.product_id)));
       for (const [id, product] of targetState.products) if (!mappedIds.has(id)) {
         if (!same(after.products.get(id), product)) throw new Error('An existing local product changed unexpectedly');
       }
-      report.totalProducts = after.products.size;
-      report.importedSources = after.sources.size;
+      report.totalProducts = after.totalProducts;
+      report.importedSources = after.totalSources;
     } finally {await db.close();}
   }
   report.completedAt = new Date().toISOString();

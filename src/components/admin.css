@@ -215,6 +215,8 @@
 }
 .admin-search {
   margin-left: auto;
+  max-width: 100%;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -224,10 +226,16 @@
   color: #83949a;
 }
 .admin-search input {
+  min-width: 0;
+  flex: 1 1 170px;
   border: 0;
   outline: none;
   max-width: 170px;
   font-size: 12px;
+}
+.admin-search > svg,
+.admin-search > button {
+  flex-shrink: 0;
 }
 .admin-primary {
   border: 0 !important;

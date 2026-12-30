@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { HttpError } from "./errors.mjs";
 import { normalizeCatalogMetadata } from "./catalog-metadata.mjs";
 import { decodeProductImageHeader, MAX_PRODUCT_IMAGE_BYTES, preserveProductImage, productImageIdentity } from './product-images.mjs';
-import {preserveImportedProduct, validMoney} from './imported-catalog.mjs';
+import {catalogJsonText, preserveImportedProduct, validMoney} from './imported-catalog.mjs';
 
 const orderStatuses = [
   "Demo placed",
@@ -13,6 +13,46 @@ const orderStatuses = [
   "Delivered",
   "Cancelled",
 ];
+
+function pageNumber(value, fallback, label) {
+  if (value === null) return fallback;
+  if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value)))
+    throw new HttpError(422, `Choose a valid ${label}.`);
+  return Number(value);
+}
+
+export async function adminProductPage(db, requestUrl = '/api/admin') {
+  const parameters = new URL(requestUrl, 'http://admin.local').searchParams;
+  const requestedPage = pageNumber(parameters.get('page'), 1, 'product page');
+  const pageSize = Math.min(200, pageNumber(parameters.get('pageSize'), 100, 'page size'));
+  const query = (parameters.get('q') || '').trim();
+  if (query.length > 200 || /[\u0000-\u001f\u007f]/.test(query))
+    throw new HttpError(422, 'Search using up to 200 characters.');
+  const totalProducts = Number((await db.prepare('SELECT COUNT(*) AS count FROM products').get()).count);
+  const sourceId = db.dialect === 'postgres'
+    ? "(data::jsonb -> 'source' ->> 'productId')"
+    : "CAST(json_extract(data, '$.source.productId') AS TEXT)";
+  const fields = ['CAST(id AS TEXT)', catalogJsonText(db, 'name'), catalogJsonText(db, 'brand'),
+    catalogJsonText(db, 'composition'), sourceId];
+  const contains = field => db.dialect === 'postgres'
+    ? `STRPOS(LOWER(COALESCE(${field},'')),?) > 0`
+    : `INSTR(LOWER(COALESCE(${field},'')),?) > 0`;
+  const where = query ? ` WHERE (${fields.map(contains).join(' OR ')})` : '';
+  const values = query ? fields.map(() => query.toLowerCase()) : [];
+  const total = query
+    ? Number((await db.prepare(`SELECT COUNT(*) AS count FROM products${where}`).get(...values)).count)
+    : totalProducts;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(requestedPage, totalPages);
+  const products = (await db.prepare(`SELECT data FROM products${where} ORDER BY id LIMIT ? OFFSET ?`)
+    .all(...values, pageSize, (page - 1) * pageSize)).map(row => JSON.parse(row.data));
+  return {
+    products,
+    totalProducts,
+    productPagination: {page, pageSize, total, totalPages, hasPrevious: page > 1, hasNext: page < totalPages, query},
+  };
+}
+
 function clean(value, field, multiline = false) {
   if (
     typeof value !== "string" ||
@@ -129,9 +169,7 @@ export async function handleAdmin({
   }
   let match;
   if (pathname === "/api/admin" && req.method === "GET") {
-    const products = (
-      await db.prepare("SELECT data FROM products ORDER BY id").all()
-    ).map((r) => JSON.parse(r.data));
+    const {products, productPagination, totalProducts} = await adminProductPage(db, req.url || pathname);
     const doctors = (
       await db.prepare("SELECT data FROM doctors ORDER BY id").all()
     ).map((r) => JSON.parse(r.data));
@@ -148,9 +186,13 @@ export async function handleAdmin({
         "SELECT p.id,p.name,p.mime,p.size,p.created_at AS createdAt,s.profile,r.status,r.notes FROM prescriptions p JOIN sessions s ON s.id = p.session_id LEFT JOIN prescription_reviews r ON r.prescription_id = p.id ORDER BY p.created_at DESC",
       )
       .all();
+    const areas = await deliveryAreas(db);
     return json(res, 200, {
-      deliveryAreas: await deliveryAreas(db),
+      deliveryAreas: areas,
       products,
+      productPagination,
+      counts: {products: totalProducts, doctors: doctors.length, orders: orders.length,
+        appointments: appointments.length, prescriptions: prescriptions.length, deliveryAreas: areas.length},
       doctors,
       orders,
       appointments,

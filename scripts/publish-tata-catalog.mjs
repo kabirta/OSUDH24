@@ -2,11 +2,12 @@ import {readFile, mkdir, writeFile, rename, chmod} from 'node:fs/promises';
 import {dirname, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
-import {readLocalCatalog, publishCatalog} from '../server/catalog-publish.mjs';
+import {catalogPublishSourceKeys, readLocalCatalog, publishCatalog} from '../server/catalog-publish.mjs';
 
 export function catalogPublishArguments(args, env = process.env) {
   const {values} = parseArgs({args, options: {
     database: {type: 'string', default: 'data/osudh24.sqlite'}, manifest: {type: 'string'}, 'image-origin': {type: 'string', default: env.CATALOG_IMAGE_ORIGIN},
+    'source-keys': {type: 'string'},
     apply: {type: 'boolean', default: false}, baseline: {type: 'string'}, 'source-hash': {type: 'string'},
     conflicts: {type: 'string', default: 'skip'}, report: {type: 'string', default: 'data/catalog-publish/dry-run.json'},
   }});
@@ -18,13 +19,14 @@ export function catalogPublishArguments(args, env = process.env) {
   if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.hostname || url.hostname.includes('-pooler.')) throw new Error('DIRECT_DATABASE_REQUIRED');
   return {databasePath: resolve(values.database), manifestPath: resolve(values.manifest), imageOrigin: values['image-origin'],
     apply: values.apply, expectedBaseline: values.baseline, expectedSnapshotHash: values['source-hash'], conflictMode: values.conflicts,
-    reportPath: resolve(values.report), databaseUrl: env.PUBLISH_DATABASE_URL};
+    reportPath: resolve(values.report), databaseUrl: env.PUBLISH_DATABASE_URL, sourceKeysPath: values['source-keys'] ? resolve(values['source-keys']) : undefined};
 }
 
 async function main() {
   let client, completedReport;
   try {
     const options = catalogPublishArguments(process.argv.slice(2));
+    if (options.sourceKeysPath) options.sourceKeys = catalogPublishSourceKeys(JSON.parse(await readFile(options.sourceKeysPath, 'utf8')));
     const manifest = JSON.parse(await readFile(options.manifestPath, 'utf8'));
     const snapshot = readLocalCatalog({...options, manifest});
     const {default: pg} = await import('pg');

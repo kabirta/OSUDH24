@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import sharp from 'sharp';
-import {createRequestLimiter, uploadCatalogImages} from './upload-catalog-images.mjs';
+import {catalogUploadSourceKeys, createRequestLimiter, uploadCatalogImages} from './upload-catalog-images.mjs';
 
 const imageOrigin = 'https://fixture.public.blob.vercel-storage.com';
 const token = 'fixture-token-private-value';
@@ -29,6 +29,7 @@ async function fixture(t, count = 2) {
     mime TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT, position INTEGER NOT NULL,
     alt TEXT, PRIMARY KEY(product_id,image_id)
   )`);
+  db.exec('CREATE TABLE catalog_import_sources(source_key TEXT PRIMARY KEY,product_id INTEGER NOT NULL UNIQUE)');
   const images = [];
   for (let index = 0; index < count; index += 1) {
     const imageId = (index + 1).toString(16).padStart(64, '0');
@@ -40,6 +41,7 @@ async function fixture(t, count = 2) {
     images.push(image);
     db.prepare('INSERT INTO catalog_import_images(image_id,product_id,relative_path,mime,size,sha256,position,alt) VALUES (?,?,?,?,?,?,?,?)')
       .run(imageId, index + 1, relative, 'image/avif', bytes.length, image.sha256, 0, 'Fixture package');
+    db.prepare('INSERT INTO catalog_import_sources(source_key,product_id) VALUES (?,?)').run(`tata1mg:drugs:${index + 1}`, index + 1);
   }
   db.close();
   let time = 0;
@@ -100,6 +102,17 @@ test('dry-run validates registered AVIFs without invoking the SDK or creating up
   assert.equal(fake.calls.put.length, 0);
 });
 
+test('programmatic uploads disable hidden SDK retries and restore the caller environment', async t => {
+  const original = process.env.VERCEL_BLOB_RETRIES;
+  t.after(() => {if (original === undefined) delete process.env.VERCEL_BLOB_RETRIES; else process.env.VERCEL_BLOB_RETRIES = original;});
+  process.env.VERCEL_BLOB_RETRIES = '7';
+  const f = await fixture(t, 1), fake = fakeSdk();
+  await uploadCatalogImages({...f.options, apply: true, sdkLoader: async () => {assert.equal(process.env.VERCEL_BLOB_RETRIES, '0'); return fake.sdk;}});
+  assert.equal(process.env.VERCEL_BLOB_RETRIES, '7');
+  await assert.rejects(uploadCatalogImages({...f.options, apply: true, sdkLoader: async () => {assert.equal(process.env.VERCEL_BLOB_RETRIES, '0'); throw new Error('fixture module failure');}}));
+  assert.equal(process.env.VERCEL_BLOB_RETRIES, '7');
+});
+
 test('uploads deduplicate exact registrations and resume durable receipts without repeating successful puts', async t => {
   const f = await fixture(t);
   const db = new DatabaseSync(f.databasePath);
@@ -111,12 +124,58 @@ test('uploads deduplicate exact registrations and resume durable receipts withou
   await uploadCatalogImages({...f.options, apply: true, sdk: fake.sdk});
   assert.equal(fake.calls.put.length, 2);
   assert.deepEqual((await manifest(f.manifestPath)).images, f.images.map(receipt));
-  assert.deepEqual((await journal(f.journalPath)).map(({imageId, objectUrl, sha256, size}) => ({imageId, objectUrl, sha256, size})), f.images.map(receipt));
+  assert.deepEqual((await journal(f.journalPath)).map(({imageId, objectUrl, sha256, size}) => ({imageId, objectUrl, sha256, size})).sort((left, right) => left.imageId.localeCompare(right.imageId)), f.images.map(receipt));
   fake.calls.put.length = 0;
   await uploadCatalogImages({...f.options, apply: true, sdk: fake.sdk});
   assert.equal(fake.calls.put.length, 0);
   assert.equal(fake.calls.list.length, 2);
   assert.deepEqual((await manifest(f.manifestPath)).images, f.images.map(receipt));
+});
+
+test('manifest ordering is canonical when upload successes complete in reverse order', async t => {
+  const f = await fixture(t, 2), fake = fakeSdk(), put = fake.sdk.put;
+  fake.sdk.put = async (pathname, bytes, options) => {
+    if (pathname === key(f.images[0].imageId)) {
+      let completed = false;
+      for (let attempt = 0; attempt < 1000; attempt++) {
+        const content = await readFile(f.journalPath, 'utf8');
+        if (content.includes(f.images[1].imageId)) {completed = true; break;}
+        await new Promise(resolveTick => setImmediate(resolveTick));
+      }
+      assert.equal(completed, true);
+    }
+    return put(pathname, bytes, options);
+  };
+  await uploadCatalogImages({...f.options, concurrency: 2, apply: true, sdk: fake.sdk});
+  assert.deepEqual((await journal(f.journalPath)).map(value => value.imageId), [f.images[1].imageId, f.images[0].imageId]);
+  assert.deepEqual((await manifest(f.manifestPath)).images.map(value => value.imageId), f.images.map(value => value.imageId));
+});
+
+test('scoped batches reuse one indexed global journal and verify only selected object metadata', async t => {
+  const f = await fixture(t, 3), fake = fakeSdk();
+  const heads = [];
+  fake.sdk.head = async url => {
+    heads.push(url); const pathname = new URL(url).pathname.slice(1), value = fake.objects.get(pathname);
+    return {url, pathname, size: value?.bytes.length, contentType: value?.contentType};
+  };
+  const first = {...f.options, sourceKeys: ['tata1mg:drugs:1'], apply: true, sdk: fake.sdk};
+  await uploadCatalogImages(first);
+  assert.equal(fake.calls.put.length, 1);
+  assert.equal(fake.calls.list.length, 0);
+  assert.deepEqual((await manifest(f.manifestPath)).images, [receipt(f.images[0])]);
+  const secondPath = join(f.projectRoot, 'data/release/second.json');
+  await uploadCatalogImages({...first, manifestPath: secondPath, sourceKeys: ['tata1mg:drugs:2']});
+  assert.equal(fake.calls.put.length, 2);
+  assert.deepEqual((await manifest(secondPath)).images, [receipt(f.images[1])]);
+  assert.deepEqual((await journal(f.journalPath)).map(value => value.imageId), f.images.slice(0, 2).map(value => value.imageId));
+  const repeated = await uploadCatalogImages(first);
+  assert.equal(repeated.resumed, 1);
+  assert.equal(fake.calls.put.length, 2);
+  assert.equal(heads.length, 3);
+  const index = new DatabaseSync(`${f.journalPath}.sqlite`, {readOnly: true});
+  assert.equal(index.prepare('SELECT COUNT(*) AS count FROM upload_receipts').get().count, 2); index.close();
+  for (const keys of [[], ['bad'], ['tata1mg:drugs:1', 'tata1mg:drugs:1'], Array.from({length: 1001}, (_, i) => `tata1mg:drugs:${i + 1}`)]) assert.throws(() => catalogUploadSourceKeys(keys));
+  await assert.rejects(uploadCatalogImages({...first, sourceKeys: ['tata1mg:drugs:999']}), error => error.code === 'unknown_source_key');
 });
 
 test('conflicting metadata for one image identifier is rejected before any upload', async t => {

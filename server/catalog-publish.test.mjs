@@ -8,7 +8,7 @@ import {openStorage} from './storage.mjs';
 import {initializeImportedCatalog} from './imported-catalog.mjs';
 import {products} from './catalog.mjs';
 import {importedProduct} from './tata-catalog-import.mjs';
-import {catalogHash, readLocalCatalog, inspectPublishTarget, planCatalogPublish, publishCatalog, uploadedImageManifest} from './catalog-publish.mjs';
+import {canonicalCatalogJson, catalogHash, catalogPublishSourceKeys, readLocalCatalog, inspectPublishTarget, planCatalogPublish, publishCatalog, uploadedImageManifest} from './catalog-publish.mjs';
 import {catalogPublishArguments} from '../scripts/publish-tata-catalog.mjs';
 
 const origin = 'https://catalog-test.public.blob.vercel-storage.com';
@@ -45,10 +45,11 @@ class FakePostgres {
     if (statement.includes("to_regclass('products')")) return rows([{products: 'products', sources: this.state.tables.sources ? 'catalog_import_sources' : null, images: this.state.tables.images ? 'catalog_import_images' : null, receipts: this.state.tables.receipts ? 'catalog_publish_receipts' : null}]);
     if (statement.startsWith("SELECT to_regclass('catalog_import_sources')")) return rows([{sources: this.state.tables.sources ? 'catalog_import_sources' : null, images: this.state.tables.images ? 'catalog_import_images' : null, receipts: this.state.tables.receipts ? 'catalog_publish_receipts' : null}]);
     if (statement === 'SELECT id,data FROM products ORDER BY id') return rows([...this.state.products].sort(([a], [b]) => a - b).map(([id, data]) => ({id, data})));
-    if (statement.startsWith('SELECT source_key,product_id,provider')) return rows([...this.state.sources.values()].sort((a, b) => a.source_key.localeCompare(b.source_key)));
+    if (statement.startsWith('SELECT id,data FROM products WHERE id = ANY')) return rows([...this.state.products].filter(([id]) => values[0].includes(id)).sort(([a], [b]) => a - b).map(([id, data]) => ({id, data})));
+    if (statement.startsWith('SELECT source_key,product_id,provider')) return rows([...this.state.sources.values()].filter(row => !statement.includes('WHERE source_key') || values[0].includes(row.source_key)).sort((a, b) => a.source_key.localeCompare(b.source_key)));
     if (statement.startsWith('SELECT 1 AS present FROM information_schema.columns')) return rows(this.state.tables.objectUrl ? [{present: 1}] : []);
-    if (statement.startsWith('SELECT image_id,product_id,relative_path')) return rows([...this.state.images].sort((a, b) => a.product_id - b.product_id || a.position - b.position));
-    if (statement.startsWith('SELECT source_key,product_hash')) return rows([...this.state.receipts.values()].sort((a, b) => a.source_key.localeCompare(b.source_key)));
+    if (statement.startsWith('SELECT image_id,product_id,relative_path')) return rows([...this.state.images].filter(row => !statement.includes('WHERE product_id') || values[0].includes(row.product_id) || values[1].includes(row.image_id)).sort((a, b) => a.product_id - b.product_id || a.position - b.position));
+    if (statement.startsWith('SELECT source_key,product_hash')) return rows([...this.state.receipts.values()].filter(row => !statement.includes('WHERE source_key') || values[0].includes(row.source_key)).sort((a, b) => a.source_key.localeCompare(b.source_key)));
     if (statement.startsWith('CREATE TABLE IF NOT EXISTS catalog_import_sources')) {this.state.tables.sources = true; this.state.tables.images = true; this.state.tables.objectUrl = true; return rows([]);}
     if (statement.startsWith('ALTER TABLE catalog_import_images')) {this.state.tables.objectUrl = true; return rows([]);}
     if (statement.startsWith('CREATE TABLE IF NOT EXISTS catalog_publish_receipts')) {this.state.tables.receipts = true; return rows([]);}
@@ -67,7 +68,8 @@ class FakePostgres {
       if (this.failImages) throw Object.assign(new Error('private connection string and bound catalog values'), {code: 'XX000'});
       const batch = JSON.parse(values[0]); this.state.images.push(...batch); return {rows: [], rowCount: batch.length};
     }
-    if (statement.startsWith('SELECT (SELECT COUNT(*) FROM products)')) return rows([{products: this.state.products.size, sources: this.state.sources.size, images: this.state.images.length}]);
+    if (statement.startsWith('SELECT (SELECT COUNT(*) FROM products)')) return rows([{products: this.state.products.size, sources: this.state.sources.size, images: this.state.images.length,
+      maximum: Math.max(0, ...this.state.products.keys()), originals: [...this.state.products.keys()].filter(id => ![...this.state.sources.values()].some(source => source.product_id === id)).length}]);
     throw new Error(`Unhandled fixture statement: ${statement}`);
   }
 }
@@ -96,10 +98,65 @@ test('local snapshot reads only imported catalog rows and binds every image to i
   assert.equal(JSON.stringify(result).includes('must not publish'), false);
   assert.equal(result.entries[0].product.price, 86.7);
   assert.equal(result.entries[0].product.source.availability, 'out_of_stock');
+  const scoped = readLocalCatalog({databasePath, manifest, imageOrigin: origin, sourceKeys: ['tata1mg:drugs:12346']});
+  assert.equal(scoped.products, 1);
+  assert.equal(scoped.entries[0].key, 'tata1mg:drugs:12346');
+  assert.deepEqual(scoped.sourceKeys, ['tata1mg:drugs:12346']);
+  assert.throws(() => readLocalCatalog({databasePath, manifest, imageOrigin: origin, sourceKeys: ['tata1mg:drugs:99999']}), error => error.code === 'EMPTY_LOCAL_CATALOG');
   assert.throws(() => readLocalCatalog({databasePath, manifest: [], imageOrigin: origin}), error => error.code === 'IMAGE_MANIFEST_MISMATCH');
   assert.throws(() => uploadedImageManifest([{...manifest.images[0], sha256: '0'.repeat(64)}, {...manifest.images[0]}], origin), error => error.code === 'DUPLICATE_IMAGE_MANIFEST');
   assert.throws(() => uploadedImageManifest([{...manifest.images[0], objectUrl: 'https://other.example.test/tata1mg/aa/1mg-' + imageId + '.avif'}], origin), error => error.code === 'INVALID_IMAGE_URL');
   assert.throws(() => uploadedImageManifest([{...manifest.images[0], objectUrl: image().object_url + '?secret=hidden'}], origin), error => error.code === 'INVALID_IMAGE_URL');
+});
+
+test('incremental hashes retain canonical ordering and bytes without joining a catalog-sized string', () => {
+  const cases = [null, 1, 'Unicode \ud83d\udc8a', {z: [1, undefined, 'x'], a: {missing: undefined, okay: true}}, snapshot().entries];
+  for (const value of cases) assert.equal(catalogHash(value), createHash('sha256').update(canonicalCatalogJson(value)).digest('hex'));
+  const repeated = Array.from({length: 15000}, (_, id) => ({id, name: 'A'.repeat(1000)}));
+  const expected = createHash('sha256').update('[');
+  for (const [index, value] of repeated.entries()) {if (index) expected.update(','); expected.update(canonicalCatalogJson(value));}
+  expected.update(']');
+  assert.equal(catalogHash(repeated), expected.digest('hex'));
+});
+
+test('scoped publication allocates global IDs while reading and changing only its selected cohort', async () => {
+  const client = new FakePostgres();
+  for (let id = 100; id <= 2100; id++) client.state.products.set(id, JSON.stringify({...products[0], id, name: `Unrelated product ${id}`}));
+  const local = {...snapshot(), sourceKeys: ['tata1mg:drugs:12345']};
+  const beforeCount = client.state.products.size;
+  const review = await publishCatalog({client, snapshot: local});
+  assert.equal(review.targetProductsBefore, beforeCount);
+  assert.equal(review.preservedOriginalProducts, beforeCount);
+  assert.equal(review.mappingSample[0].productId, 2101);
+  assert.equal(client.statements.some(row => row.sql === 'SELECT id,data FROM products ORDER BY id'), false);
+  assert.equal(client.statements.some(row => row.sql.startsWith('SELECT id,data FROM products WHERE id = ANY')), true);
+  const unrelated = {...JSON.parse(client.state.products.get(100)), price: 123};
+  client.state.products.set(100, JSON.stringify(unrelated));
+  const applied = await publishCatalog({client, snapshot: local, apply: true, expectedBaseline: review.baselineHash, expectedSnapshotHash: local.hash});
+  assert.equal(applied.targetProductsAfter, beforeCount + 1);
+  assert.equal(JSON.parse(client.state.products.get(100)).price, 123);
+  assert.equal(client.state.sources.get(local.entries[0].key).product_id, 2101);
+  const again = await publishCatalog({client, snapshot: local});
+  assert.equal(again.unchanged, 1);
+  assert.equal(again.targetImagesBefore, 1);
+  client.state.products.set(2101, JSON.stringify({...JSON.parse(client.state.products.get(2101)), description: 'Manual production description'}));
+  const changed = await publishCatalog({client, snapshot: local});
+  assert.equal(changed.conflicts[0].reason, 'manually_edited_product');
+});
+
+test('scoped target inspection still checks image owners outside the selected source cohort', async () => {
+  const client = new FakePostgres();
+  const first = {...snapshot(), sourceKeys: ['tata1mg:drugs:12345']};
+  const review = await publishCatalog({client, snapshot: first});
+  await publishCatalog({client, snapshot: first, apply: true, expectedBaseline: review.baselineHash, expectedSnapshotHash: first.hash});
+  const other = entry(6, '12346', [{...image(), sha256: 'c'.repeat(64)}]);
+  const second = {...snapshot([other]), sourceKeys: [other.key]};
+  const conflict = await publishCatalog({client, snapshot: second});
+  assert.deepEqual(conflict.conflicts, [{sourceKey: other.key, reason: 'registered_image_conflict'}]);
+  assert.equal(conflict.targetProductsBefore, 3);
+  assert.equal(conflict.targetImagesBefore, 1);
+  for (const invalid of [[], ['bad'], [other.key, other.key], Array.from({length: 1001}, (_, index) => `tata1mg:drugs:${index + 1}`)]) assert.throws(() => catalogPublishSourceKeys(invalid));
+  await assert.rejects(publishCatalog({client, snapshot: second, sourceKeys: [first.entries[0].key]}), error => error.code === 'INVALID_SNAPSHOT_SCOPE');
 });
 
 test('dry run and atomic publication remap IDs while preserving production originals and private records', async () => {

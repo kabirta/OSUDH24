@@ -204,6 +204,21 @@ test('reindex drains bounded batches, preserves revisions, and rejects malformed
   }
 });
 
+test('incremental indexing drains only pending changes and retains clean revisions', async t => {
+  const {db, engine, catalog} = await fixture(t, Array.from({length: 205}, (_, index) => product(index + 1)));
+  const initial = await catalog.reindex({maxBatches: 3, pendingOnly: true});
+  assert.equal(initial.processed, 205, 'new indexes still queue the complete catalog');
+  await catalog.queueProduct(1);
+  const result = await catalog.reindex({pendingOnly: true});
+  assert.equal(result.queued, 1);
+  assert.equal(result.processed, 1);
+  assert.equal(result.pending, 0);
+  assert.equal((await db.prepare('SELECT revision FROM catalog_search_documents WHERE product_id=2').get()).revision, 1);
+  assert.equal((await db.prepare('SELECT revision FROM catalog_search_documents WHERE product_id=1').get()).revision, 2);
+  assert.equal((await catalog.reindex({pendingOnly: true})).processed, 0);
+  assert.equal(engine.refreshes, 3);
+});
+
 test('reindex keeps outbox receipts pending until its final refresh and retries failed refreshes', async t => {
   const {db, engine, catalog} = await fixture(t, Array.from({length: 205}, (_, index) => product(index + 1)));
   engine.refreshFailure = new Error('private provider URL and key must stay private');

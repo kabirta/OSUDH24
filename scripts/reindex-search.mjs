@@ -27,7 +27,7 @@ export function withReindexRetries(engine, {sleep = milliseconds => new Promise(
 async function main() {
   let db, engine;
   try {
-    const {values} = parseArgs({options: {'max-batches': {type: 'string', default: '1000'}, 'batch-size': {type: 'string', default: '500'}}});
+    const {values} = parseArgs({options: {'max-batches': {type: 'string', default: '1000'}, 'batch-size': {type: 'string', default: '500'}, 'pending-only': {type: 'boolean', default: false}}});
     const maximum = values['max-batches'];
     if (!/^[1-9]\d*$/.test(maximum) || Number(maximum) > 100000) {
       console.error('Use --max-batches with a whole number between 1 and 100000.');
@@ -51,7 +51,7 @@ async function main() {
     if (options.enforcePostgres && !options.databaseUrl) throw new Error('Database is not configured.');
     db = await openStorage({databasePath: process.env.DATABASE_PATH || 'data/osudh24.sqlite', databaseUrl: options.databaseUrl});
     const catalog = await createCatalogSearch({db, engine});
-    const result = await catalog.reindex({maxBatches: Number(maximum), batchSize: Number(batchSize)});
+    const result = await catalog.reindex({maxBatches: Number(maximum), batchSize: Number(batchSize), pendingOnly: values['pending-only']});
     console.log(JSON.stringify(result));
     if (!result.complete) {
       console.error('The batch limit was reached. Increase --max-batches and rerun to finish all products.');

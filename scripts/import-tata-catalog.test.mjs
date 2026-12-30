@@ -100,6 +100,39 @@ test('local import is read-only by default, stable on rerun, and preserves accou
   backup.close();
 });
 
+test('bounded imports read exact live image associations and preserve other batches', async t => {
+  const {root, target, options, records, ledger} = await fixture(t);
+  const imageCatalogPath = join(root, 'data', 'images.sqlite');
+  const catalog = new DatabaseSync(imageCatalogPath);
+  catalog.exec(`CREATE TABLE images(id TEXT PRIMARY KEY,url TEXT,path TEXT,mime TEXT,bytes INTEGER,sha256 TEXT,status TEXT);
+    CREATE TABLE image_sources(image_id TEXT,product_url TEXT,title TEXT)`);
+  for (const [index, image] of ledger.entries()) {
+    catalog.prepare('INSERT INTO images VALUES (?,?,?,?,?,?,?)').run(image.imageId, image.imageUrl, image.file, image.mime, image.bytes, image.sha256, 'downloaded');
+    catalog.prepare('INSERT INTO image_sources VALUES (?,?,?)').run(image.imageId, records[index].sourceUrl, records[index].productName);
+  }
+  // One physical asset is legitimately shared by two independently verified source SKUs.
+  catalog.prepare('INSERT INTO image_sources VALUES (?,?,?)').run(ledger[0].imageId, records[1].sourceUrl, records[1].productName);
+  catalog.close();
+  const first = await importTataCatalog({...options, imageCatalogPath, sourceKeys: ['tata1mg:drugs:1234'], apply: true});
+  assert.equal(first.inserted, 1);
+  assert.equal(first.totalProducts, 5);
+  const db = new DatabaseSync(target);
+  const preserved = db.prepare('SELECT data FROM products WHERE id=5').get().data;
+  db.close();
+  const second = await importTataCatalog({...options, imageCatalogPath, sourceKeys: ['tata1mg:drugs:5678'], backupPath: first.backup, apply: true});
+  assert.equal(second.inserted, 1);
+  assert.equal(second.totalProducts, 6);
+  assert.equal(second.importedSources, 2);
+  assert.equal(second.uniqueImages, 2);
+  const check = new DatabaseSync(target, {readOnly: true});
+  assert.equal(check.prepare('SELECT data FROM products WHERE id=5').get().data, preserved);
+  assert.equal(check.prepare('SELECT COUNT(*) AS n FROM catalog_import_images WHERE product_id=6').get().n, 2);
+  check.close();
+  const rerun = await importTataCatalog({...options, imageCatalogPath, sourceKeys: ['tata1mg:drugs:5678'], backupPath: first.backup, apply: true});
+  assert.equal(rerun.unchanged, 1);
+  await assert.rejects(importTataCatalog({...options, sourceKeys: ['tata1mg:drugs:9999']}), /matched metadata/);
+});
+
 test('corrupt/mismatched image associations are excluded while verified factual products still import', async t => {
   const {options, root, ledger} = await fixture(t);
   const wrong = {...ledger[0], productUrl: ledger[1].productUrl};

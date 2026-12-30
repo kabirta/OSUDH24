@@ -1,17 +1,28 @@
 import {DatabaseSync} from 'node:sqlite';
 import {constants} from 'node:fs';
-import {mkdir, open, realpath, rename, rm} from 'node:fs/promises';
+import {mkdir, open, readFile, realpath, rename, rm} from 'node:fs/promises';
 import {createHash, randomUUID} from 'node:crypto';
 import {dirname, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {verifiedArchiveImage} from '../server/tata-catalog-import.mjs';
+import {loadReceiptState} from './catalog-upload-receipts.mjs';
 
 const PROJECT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const HASH = /^[a-f0-9]{64}$/;
 const YEAR = 31_536_000;
 const MAX_IMAGE = 8 * 1024 * 1024;
-const MAX_RECEIPTS = 100 * 1024 * 1024;
 const wait = milliseconds => new Promise(resolvePause => setTimeout(resolvePause, milliseconds));
+let retryGuardUsers = 0, priorSdkRetries;
+function disableSdkRetries() {
+  if (retryGuardUsers++ === 0) priorSdkRetries = process.env.VERCEL_BLOB_RETRIES;
+  process.env.VERCEL_BLOB_RETRIES = '0';
+  return () => {
+    if (--retryGuardUsers === 0) {
+      if (priorSdkRetries === undefined) delete process.env.VERCEL_BLOB_RETRIES;
+      else process.env.VERCEL_BLOB_RETRIES = priorSdkRetries;
+    }
+  };
+}
 
 class UploadError extends Error {
   constructor(code, report) {super(code); this.code = code; if (report) this.report = report;}
@@ -55,13 +66,25 @@ function originFrom(value) {
   fail('invalid_image_origin');
 }
 
-function registry(path) {
+export function catalogUploadSourceKeys(value) {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || !value.length || value.length > 1000 || value.some(key => typeof key !== 'string' || !/^tata1mg:(drugs|otc):[1-9][0-9]{0,19}$/.test(key))
+    || new Set(value).size !== value.length) fail('invalid_source_keys');
+  return [...value];
+}
+
+function registry(path, sourceKeys) {
   const db = new DatabaseSync(path, {readOnly: true});
   try {
     db.exec('BEGIN');
     const unique = new Map();
     let registrations = 0;
-    for (const row of db.prepare('SELECT image_id,relative_path,mime,size,sha256 FROM catalog_import_images ORDER BY image_id,product_id').iterate()) {
+    if (sourceKeys) {
+      const count = db.prepare(`SELECT COUNT(*) AS count FROM catalog_import_sources WHERE source_key IN (${sourceKeys.map(() => '?').join(',')})`).get(...sourceKeys).count;
+      if (count !== sourceKeys.length) fail('unknown_source_key');
+    }
+    const sql = `SELECT i.image_id,i.relative_path,i.mime,i.size,i.sha256 FROM catalog_import_images i${sourceKeys ? ` JOIN catalog_import_sources s ON s.product_id=i.product_id WHERE s.source_key IN (${sourceKeys.map(() => '?').join(',')})` : ''} ORDER BY i.image_id,i.product_id`;
+    for (const row of db.prepare(sql).iterate(...(sourceKeys || []))) {
       registrations++;
       if (!HASH.test(row.image_id || '') || !HASH.test(row.sha256 || '') || row.mime !== 'image/avif'
         || !boundedInteger(row.size, 1, MAX_IMAGE) || row.relative_path !== `${row.image_id.slice(0, 2)}/1mg-${row.image_id}.avif`) fail('invalid_registered_image');
@@ -71,7 +94,7 @@ function registry(path) {
       unique.set(asset.id, asset);
     }
     db.exec('COMMIT');
-    if (!unique.size) fail('no_registered_images');
+    if (!unique.size && !sourceKeys) fail('no_registered_images');
     return {assets: [...unique.values()], registrations};
   } finally {db.close();}
 }
@@ -94,47 +117,6 @@ async function localImage(asset, root, bytesRequired = false) {
   } catch {fail('local_image_invalid');}
 }
 
-async function optionalBytes(path) {
-  try {
-    const handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
-    try {
-      const stat = await handle.stat();
-      if (!stat.isFile() || stat.size > MAX_RECEIPTS) fail('invalid_receipt_file');
-      return await handle.readFile();
-    } finally {await handle.close();}
-  } catch (error) {if (error.code === 'ENOENT') return null; throw error;}
-}
-
-async function receiptsFrom(manifestPath, journalPath, assets, origin) {
-  const expected = new Map(assets.map(asset => [asset.id, receiptFor(asset, origin)]));
-  const receipts = new Map();
-  function accept(value) {
-    if (!value || typeof value !== 'object' || !expected.has(value.imageId) || !sameReceipt(value, expected.get(value.imageId))) fail('receipt_metadata_mismatch');
-    const previous = receipts.get(value.imageId);
-    if (previous && !sameReceipt(previous, value)) fail('receipt_metadata_mismatch');
-    receipts.set(value.imageId, expected.get(value.imageId));
-  }
-  const manifest = await optionalBytes(manifestPath);
-  if (manifest) {
-    let parsed;
-    try {parsed = JSON.parse(manifest.toString('utf8'));} catch {fail('invalid_manifest');}
-    if (!parsed || !Array.isArray(parsed.images) || parsed.images.length > assets.length) fail('invalid_manifest');
-    const seen = new Set();
-    for (const image of parsed.images) {if (seen.has(image?.imageId)) fail('invalid_manifest'); seen.add(image?.imageId); accept(image);}
-  }
-  const journal = await optionalBytes(journalPath);
-  let validJournalBytes = 0;
-  if (journal) {
-    validJournalBytes = journal.lastIndexOf(10) + 1;
-    for (const line of journal.subarray(0, validJournalBytes).toString('utf8').split('\n')) {
-      if (!line.trim()) continue;
-      let parsed;
-      try {parsed = JSON.parse(line);} catch {fail('invalid_journal');}
-      accept(parsed);
-    }
-  }
-  return {receipts, validJournalBytes};
-}
 
 const named = (error, names) => names.includes(error?.constructor?.name) || names.includes(error?.name);
 function transient(error) {
@@ -153,7 +135,13 @@ async function atomicManifest(path, images) {
   let handle;
   try {
     handle = await open(temp, 'wx', 0o600);
-    await handle.writeFile(JSON.stringify({images}, null, 2) + '\n');
+    await handle.writeFile('{"images":[\n');
+    let pending = '', first = true;
+    for (const image of images) {
+      pending += `${first ? '' : ',\n'}${JSON.stringify(image)}`; first = false;
+      if (pending.length >= 64 * 1024) {await handle.writeFile(pending); pending = '';}
+    }
+    await handle.writeFile(pending + '\n]}\n');
     await handle.sync(); await handle.close(); handle = null;
     await rename(temp, path);
   } finally {await handle?.close(); await rm(temp, {force: true});}
@@ -161,10 +149,11 @@ async function atomicManifest(path, images) {
 
 /** No environment files are loaded; credentials come only from this process. */
 export async function uploadCatalogImages({projectRoot = PROJECT, databasePath = 'data/osudh24.sqlite', imageRoot = 'data/reference/1mg/images',
-  manifestPath = 'data/catalog-release/blob-manifest.json', journalPath = 'data/catalog-release/blob-upload.jsonl', imageOrigin,
-  apply = false, concurrency = 32, requestsPerSecond = 60, maxFailures = 10, attempts = 4, sdk, token = process.env.BLOB_READ_WRITE_TOKEN,
+  manifestPath = 'data/catalog-release/blob-manifest.json', journalPath = 'data/catalog-release/blob-upload.jsonl', imageOrigin, sourceKeys,
+  apply = false, concurrency = 32, requestsPerSecond = 60, maxFailures = 10, attempts = 4, sdk, sdkLoader = () => import('@vercel/blob'), token = process.env.BLOB_READ_WRITE_TOKEN,
   pause = wait, now = () => performance.now(), log = () => {}, requestTimeoutMs = 45_000} = {}) {
   const origin = originFrom(imageOrigin);
+  sourceKeys = catalogUploadSourceKeys(sourceKeys);
   if (!boundedInteger(concurrency, 1, 128) || !boundedInteger(requestsPerSecond, 1, 60) || !boundedInteger(maxFailures, 1, 1000) || !boundedInteger(attempts, 1, 8)
     || !boundedInteger(requestTimeoutMs, 100, 120_000) || typeof apply !== 'boolean') fail('invalid_upload_options');
   const request = createRequestLimiter({requestsPerSecond, pause, now});
@@ -172,10 +161,10 @@ export async function uploadCatalogImages({projectRoot = PROJECT, databasePath =
   const root = await realpath(resolve(projectRoot, imageRoot));
   const manifest = resolve(projectRoot, manifestPath), journal = resolve(projectRoot, journalPath);
   if (manifest === journal || [manifest, journal].includes(target)) fail('invalid_output_path');
-  const {assets, registrations} = registry(target);
+  const {assets, registrations} = registry(target, sourceKeys);
   const report = {mode: apply ? 'apply' : 'dry-run', startedAt: new Date().toISOString(), registeredImages: registrations, uniqueImages: assets.length,
     imageBytes: assets.reduce((sum, asset) => sum + asset.size, 0), verified: 0, uploaded: 0, existingVerified: 0, resumed: 0,
-    completed: 0, failed: 0, concurrency, requestsPerSecond, inventoryVerified: false, failures: []};
+    completed: 0, failed: 0, concurrency, requestsPerSecond, sourceProducts: sourceKeys?.length ?? null, inventoryVerified: false, failures: []};
   let phase = 'verify', lastProgress = Date.now(), lastProgressCount = 0;
   function progress(force = false) {
     const count = phase === 'verify' ? report.verified : report.completed;
@@ -186,6 +175,9 @@ export async function uploadCatalogImages({projectRoot = PROJECT, databasePath =
   }
   const timer = setInterval(() => progress(), 10_000); timer.unref();
   let journalHandle;
+  let receiptState;
+  let restoreSdkRetries;
+  let journalOffset = 0;
   let journalTail = Promise.resolve();
   async function parallel(items, work, stop = () => false) {
     let next = 0;
@@ -221,17 +213,24 @@ export async function uploadCatalogImages({projectRoot = PROJECT, databasePath =
     });
   }
   async function saveReceipt(receipt) {
-    journalTail = journalTail.then(async () => {await journalHandle.writeFile(JSON.stringify(receipt) + '\n'); await journalHandle.sync();});
+    journalTail = journalTail.then(async () => {
+      const line = JSON.stringify(receipt) + '\n';
+      await journalHandle.writeFile(line); await journalHandle.sync();
+      journalOffset += Buffer.byteLength(line); receiptState.record(receipt, journalOffset);
+    });
     await journalTail;
   }
   try {
     progress(true);
     await parallel(assets, async asset => {await localImage(asset, root); report.verified++; progress();});
-    const {receipts, validJournalBytes} = await receiptsFrom(manifest, journal, assets, origin);
+    if (apply && (typeof token !== 'string' || !token.trim())) fail('missing_blob_credentials');
+    receiptState = await loadReceiptState({manifestPath: manifest, journalPath: journal, assets, origin, scoped: !!sourceKeys, apply});
+    const {receipts, validJournalBytes} = receiptState;
+    journalOffset = validJournalBytes;
     report.resumed = receipts.size;
     if (!apply) {report.completedAt = new Date().toISOString(); progress(true); return report;}
-    if (typeof token !== 'string' || !token.trim()) fail('missing_blob_credentials');
-    sdk ||= await import('@vercel/blob');
+    restoreSdkRetries = disableSdkRetries();
+    sdk ||= await sdkLoader();
     if (typeof sdk.put !== 'function' || typeof sdk.get !== 'function') fail('invalid_blob_sdk');
     await mkdir(dirname(manifest), {recursive: true, mode: 0o700});
     await mkdir(dirname(journal), {recursive: true, mode: 0o700});
@@ -265,7 +264,14 @@ export async function uploadCatalogImages({projectRoot = PROJECT, databasePath =
     await journalTail;
     if (report.failed || receipts.size !== assets.length) throw new UploadError('image_upload_incomplete', report);
     phase = 'inventory'; progress(true);
-    if (typeof sdk.list === 'function') {
+    if (sourceKeys) {
+      await parallel(assets, async asset => {
+        if (typeof sdk.head !== 'function') {await verifyExisting(asset); return;}
+        const blob = await withRetry(() => sdk.head(receiptFor(asset, origin).objectUrl, options()));
+        if (blob?.url !== receiptFor(asset, origin).objectUrl || blob?.pathname !== canonicalPath(asset.id) || blob?.contentType !== 'image/avif' || blob?.size !== asset.size) fail('blob_inventory_mismatch');
+      });
+      report.inventoryVerified = true;
+    } else if (typeof sdk.list === 'function') {
       const byPath = new Map(assets.map(asset => [canonicalPath(asset.id), asset]));
       const seen = new Set(), cursors = new Set(); let cursor;
       do {
@@ -283,21 +289,26 @@ export async function uploadCatalogImages({projectRoot = PROJECT, databasePath =
       if (seen.size !== assets.length) fail('blob_inventory_mismatch');
       report.inventoryVerified = true;
     }
-    await atomicManifest(manifest, assets.map(asset => receipts.get(asset.id)));
+    await atomicManifest(manifest, (function* () {for (const asset of [...assets].sort((left, right) => left.id.localeCompare(right.id))) yield receipts.get(asset.id);})());
     report.completedAt = new Date().toISOString(); progress(true); return report;
   } catch (error) {
     if (error instanceof UploadError) {error.report ||= report; throw error;}
+    if (error?.name === 'CatalogReceiptError') throw new UploadError(error.code, report);
     throw new UploadError('uploader_failed', report);
-  } finally {clearInterval(timer); await journalTail.catch(() => {}); await journalHandle?.close();}
+  } finally {
+    clearInterval(timer);
+    try {await journalTail.catch(() => {}); await journalHandle?.close(); receiptState?.close();}
+    finally {restoreSdkRetries?.();}
+  }
 }
 
-const USAGE = 'node [--env-file=data/catalog-release/blob.env] scripts/upload-catalog-images.mjs --image-origin https://STORE.public.blob.vercel-storage.com [--dry-run|--apply] [--database PATH] [--image-root PATH] [--manifest PATH] [--journal PATH] [--concurrency 32 (1..128)] [--requests-per-second 60 (1..60)] [--max-failures 10] [--attempts 4]';
+const USAGE = 'node [--env-file=data/catalog-release/blob.env] scripts/upload-catalog-images.mjs --image-origin https://STORE.public.blob.vercel-storage.com [--source-keys keys.json] [--dry-run|--apply] [--database PATH] [--image-root PATH] [--manifest PATH] [--journal PATH] [--concurrency 32 (1..128)] [--requests-per-second 60 (1..60)] [--max-failures 10] [--attempts 4]';
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const args = process.argv.slice(2), options = {};
     if (args.length === 1 && args[0] === '--help') {console.log(USAGE);}
     else {
-      const fields = {'--image-origin': 'imageOrigin', '--database': 'databasePath', '--image-root': 'imageRoot', '--manifest': 'manifestPath', '--journal': 'journalPath', '--concurrency': 'concurrency', '--requests-per-second': 'requestsPerSecond', '--max-failures': 'maxFailures', '--attempts': 'attempts'};
+      const fields = {'--image-origin': 'imageOrigin', '--database': 'databasePath', '--image-root': 'imageRoot', '--manifest': 'manifestPath', '--journal': 'journalPath', '--source-keys': 'sourceKeysPath', '--concurrency': 'concurrency', '--requests-per-second': 'requestsPerSecond', '--max-failures': 'maxFailures', '--attempts': 'attempts'};
       const seen = new Set();
       for (let index = 0; index < args.length; index++) {
         const key = args[index];
@@ -308,6 +319,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         options[fields[key]] = ['--concurrency', '--requests-per-second', '--max-failures', '--attempts'].includes(key) && /^\d+$/.test(value) ? Number(value) : value;
       }
       if (seen.has('--apply') && seen.has('--dry-run')) fail('invalid_cli_options');
+      if (options.sourceKeysPath) options.sourceKeys = catalogUploadSourceKeys(JSON.parse(await readFile(options.sourceKeysPath, 'utf8')));
       // SDK retries are disabled here so this command owns the bounded retry policy.
       process.env.VERCEL_BLOB_RETRIES = '0';
       console.log(JSON.stringify(await uploadCatalogImages({...options, log: message => console.log(message)}), null, 2));

@@ -14,6 +14,7 @@
     "catalog:import-local": "node scripts/import-tata-catalog.mjs",
     "catalog:upload-images": "node scripts/upload-catalog-images.mjs",
     "catalog:publish": "node scripts/publish-tata-catalog.mjs",
+    "catalog:sync": "node scripts/sync-tata-catalog.mjs",
     "test": "node --test server/*.test.mjs scripts/*.test.mjs"
   },
   "dependencies": {

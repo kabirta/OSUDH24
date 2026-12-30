@@ -19,7 +19,28 @@ export function canonicalCatalogJson(value) {
   if (value && typeof value === 'object') return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonicalCatalogJson(value[key])}`).join(',')}}`;
   return JSON.stringify(value);
 }
-export const catalogHash = value => createHash('sha256').update(canonicalCatalogJson(value)).digest('hex');
+function* canonicalChunks(value, context = 'root') {
+  if (Array.isArray(value)) {
+    yield '[';
+    for (let index = 0; index < value.length; index++) {if (index) yield ','; yield* canonicalChunks(value[index], 'array');}
+    yield ']';
+  } else if (value && typeof value === 'object') {
+    yield '{';
+    let index = 0;
+    for (const key of Object.keys(value).sort()) {if (index++) yield ','; yield JSON.stringify(key); yield ':'; yield* canonicalChunks(value[key], 'object');}
+    yield '}';
+  } else {
+    const encoded = JSON.stringify(value);
+    if (encoded !== undefined) yield encoded;
+    else if (context === 'object') yield 'undefined';
+    else if (context === 'root') throw new TypeError('Catalog hashes require a serializable value.');
+  }
+}
+export function catalogHash(value) {
+  const digest = createHash('sha256');
+  for (const chunk of canonicalChunks(value)) digest.update(chunk);
+  return digest.digest('hex');
+}
 const same = (left, right) => canonicalCatalogJson(left) === canonicalCatalogJson(right);
 const json = (value, label) => {
   try {const parsed = typeof value === 'string' ? JSON.parse(value) : value; if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(); return parsed;}
@@ -32,6 +53,13 @@ const idNumber = value => {
 };
 const imageComparable = row => ({image_id: row.image_id, relative_path: row.relative_path, mime: row.mime, size: Number(row.size), sha256: row.sha256, position: Number(row.position), alt: row.alt ?? '', object_url: row.object_url ?? null});
 const sortedImages = rows => rows.map(imageComparable).sort((left, right) => left.position - right.position || left.image_id.localeCompare(right.image_id));
+
+export function catalogPublishSourceKeys(value) {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || !value.length || value.length > 1000 || value.some(key => typeof key !== 'string' || !/^tata1mg:(drugs|otc):[1-9][0-9]{0,19}$/.test(key))
+    || new Set(value).size !== value.length) fail('INVALID_SOURCE_KEYS', 'Choose between 1 and 1000 distinct source identities.');
+  return [...value].sort();
+}
 
 export function publicCatalogObjectUrl(value, imageId, imageOrigin) {
   let origin, url;
@@ -86,14 +114,17 @@ function cleanProduct(value, sourceRow) {
   return cleaned;
 }
 
-export function readLocalCatalog({databasePath, manifest, imageOrigin}) {
+export function readLocalCatalog({databasePath, manifest, imageOrigin, sourceKeys}) {
+  sourceKeys = catalogPublishSourceKeys(sourceKeys);
   const uploaded = uploadedImageManifest(manifest, imageOrigin);
   const db = new DatabaseSync(databasePath, {readOnly: true});
   try {
     db.exec('BEGIN');
-    const rows = db.prepare(`SELECT s.*,p.data FROM catalog_import_sources s JOIN products p ON p.id = s.product_id WHERE s.provider = 'tata1mg' ORDER BY s.source_key`).all();
+    const scope = sourceKeys ? ` AND s.source_key IN (${sourceKeys.map(() => '?').join(',')})` : '';
+    const rows = db.prepare(`SELECT s.*,p.data FROM catalog_import_sources s JOIN products p ON p.id = s.product_id WHERE s.provider = 'tata1mg'${scope} ORDER BY s.source_key`).all(...(sourceKeys || []));
     if (!rows.length) fail('EMPTY_LOCAL_CATALOG', 'No imported Tata 1mg products were found in the local catalog.');
-    const images = db.prepare(`SELECT i.* FROM catalog_import_images i JOIN catalog_import_sources s ON s.product_id = i.product_id WHERE s.provider = 'tata1mg' ORDER BY i.product_id,i.position`).all();
+    if (sourceKeys && rows.length !== sourceKeys.length) fail('UNKNOWN_SOURCE_KEY', 'A selected source identity is missing from the local catalog.');
+    const images = db.prepare(`SELECT i.* FROM catalog_import_images i JOIN catalog_import_sources s ON s.product_id = i.product_id WHERE s.provider = 'tata1mg'${scope} ORDER BY i.product_id,i.position`).all(...(sourceKeys || []));
     const byProduct = new Map();
     const physical = new Map();
     for (const row of images) {
@@ -122,22 +153,35 @@ export function readLocalCatalog({databasePath, manifest, imageOrigin}) {
     });
     if (new Set(entries.map(entry => entry.key)).size !== entries.length || new Set(entries.map(entry => entry.localId)).size !== entries.length) fail('SOURCE_IDENTITY_MISMATCH', 'The local source mapping is not unique.');
     db.exec('COMMIT');
-    return {version: 1, entries, hash: catalogHash(entries), products: entries.length, images: images.length, uniqueImages: physical.size};
+    return {version: 1, entries, hash: catalogHash(entries), products: entries.length, images: images.length, uniqueImages: physical.size, ...(sourceKeys ? {sourceKeys} : {})};
   } finally {db.close();}
 }
 
-export async function inspectPublishTarget(client, {targetIdentity = client.connectionParameters?.host || 'explicit-client'} = {}) {
+export async function inspectPublishTarget(client, {targetIdentity = client.connectionParameters?.host || 'explicit-client', sourceKeys, imageIds = []} = {}) {
+  sourceKeys = catalogPublishSourceKeys(sourceKeys);
+  if (sourceKeys && (imageIds.some(id => !HASH.test(id || '')) || new Set(imageIds).size !== imageIds.length)) fail('INVALID_IMAGE_IDENTITY', 'Selected images require distinct hash identifiers.');
   const {rows: [identity]} = await client.query('SELECT current_database() AS database,current_schema() AS schema');
   const {rows: [tables]} = await client.query(`SELECT to_regclass('products') AS products,to_regclass('catalog_import_sources') AS sources,
     to_regclass('catalog_import_images') AS images,to_regclass('catalog_publish_receipts') AS receipts`);
   if (!tables.products) fail('INVALID_TARGET', 'The target must already contain the Osudh24 products table.');
-  const products = (await client.query('SELECT id,data FROM products ORDER BY id')).rows.map(row => ({id: idNumber(row.id), data: row.data, product: json(row.data, 'target product')}));
-  const sources = tables.sources ? (await client.query('SELECT source_key,product_id,provider,category,source_product_id,source_url,source_checked_at,source_json,imported_at,last_import_json FROM catalog_import_sources ORDER BY source_key')).rows.map(row => ({...row, product_id: idNumber(row.product_id)})) : [];
+  let summary;
+  if (sourceKeys) {
+    const {rows: [counts]} = await client.query(`SELECT (SELECT COUNT(*) FROM products) AS products,(SELECT COALESCE(MAX(id),0) FROM products) AS maximum,
+      ${tables.sources ? '(SELECT COUNT(*) FROM catalog_import_sources)' : '0'} AS sources,
+      ${tables.images ? '(SELECT COUNT(*) FROM catalog_import_images)' : '0'} AS images,
+      ${tables.sources ? '(SELECT COUNT(*) FROM products p WHERE NOT EXISTS (SELECT 1 FROM catalog_import_sources s WHERE s.product_id=p.id))' : '(SELECT COUNT(*) FROM products)'} AS originals`);
+    summary = Object.fromEntries(['products', 'maximum', 'sources', 'images', 'originals'].map(key => [key, Number(counts[key])]));
+    if (Object.values(summary).some(value => !Number.isSafeInteger(value) || value < 0) || summary.maximum > MAX_ID) fail('INVALID_TARGET', 'The target catalog summary is invalid.');
+  }
+  const sources = tables.sources ? (await client.query(`SELECT source_key,product_id,provider,category,source_product_id,source_url,source_checked_at,source_json,imported_at,last_import_json FROM catalog_import_sources${sourceKeys ? ' WHERE source_key = ANY($1::TEXT[])' : ''} ORDER BY source_key`, sourceKeys ? [sourceKeys] : [])).rows.map(row => ({...row, product_id: idNumber(row.product_id)})) : [];
+  const selectedIds = sources.map(row => row.product_id);
+  const products = (await client.query(`SELECT id,data FROM products${sourceKeys ? ' WHERE id = ANY($1::INTEGER[])' : ''} ORDER BY id`, sourceKeys ? [selectedIds] : [])).rows.map(row => ({id: idNumber(row.id), data: row.data, product: json(row.data, 'target product')}));
   let objectUrl = false;
   if (tables.images) objectUrl = (await client.query("SELECT 1 AS present FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'catalog_import_images' AND column_name = 'object_url'")).rows.length > 0;
-  const images = tables.images ? (await client.query(`SELECT image_id,product_id,relative_path,mime,size,sha256,position,alt,${objectUrl ? 'object_url' : 'NULL::TEXT AS object_url'} FROM catalog_import_images ORDER BY product_id,position`)).rows.map(row => ({...imageComparable(row), product_id: idNumber(row.product_id)})) : [];
-  const receipts = tables.receipts ? (await client.query('SELECT source_key,product_hash,source_hash,images_hash,snapshot_hash,published_at FROM catalog_publish_receipts ORDER BY source_key')).rows : [];
-  const state = {identity: {...identity, targetIdentity}, schema: {sources: !!tables.sources, images: !!tables.images, objectUrl, receipts: !!tables.receipts}, products, sources, images, receipts};
+  const images = tables.images ? (await client.query(`SELECT image_id,product_id,relative_path,mime,size,sha256,position,alt,${objectUrl ? 'object_url' : 'NULL::TEXT AS object_url'} FROM catalog_import_images${sourceKeys ? ' WHERE product_id = ANY($1::INTEGER[]) OR image_id = ANY($2::TEXT[])' : ''} ORDER BY product_id,position`, sourceKeys ? [selectedIds, imageIds] : [])).rows.map(row => ({...imageComparable(row), product_id: idNumber(row.product_id)})) : [];
+  const receipts = tables.receipts ? (await client.query(`SELECT source_key,product_hash,source_hash,images_hash,snapshot_hash,published_at FROM catalog_publish_receipts${sourceKeys ? ' WHERE source_key = ANY($1::TEXT[])' : ''} ORDER BY source_key`, sourceKeys ? [sourceKeys] : [])).rows : [];
+  const state = {identity: {...identity, targetIdentity}, schema: {sources: !!tables.sources, images: !!tables.images, objectUrl, receipts: !!tables.receipts}, products, sources, images, receipts,
+    ...(sourceKeys ? {summary, scope: {sourceKeys, imageIds: [...imageIds].sort()}} : {})};
   return {...state, hash: catalogHash(state)};
 }
 
@@ -154,14 +198,14 @@ export function planCatalogPublish(snapshot, target, {conflictMode = 'skip'} = {
     const owners = existingImageMetadata.get(row.image_id) || [];
     owners.push(row); existingImageMetadata.set(row.image_id, owners);
   }
-  let nextId = 0;
+  let nextId = target.summary?.maximum || 0;
   for (const row of target.products) nextId = Math.max(nextId, row.id);
   const changes = [], conflicts = [], mappings = [];
   let unchanged = 0;
   const mappedIds = new Set(target.sources.map(row => row.product_id));
   const report = {version: 1, baselineHash: target.hash, snapshotHash: snapshot.hash, sourceProducts: snapshot.entries.length,
     sourceImages: snapshot.images, uniqueImages: snapshot.uniqueImages, inserted: 0, updated: 0, unchanged: 0, skipped: 0,
-    preservedOriginalProducts: target.products.filter(row => !mappedIds.has(row.id)).length, conflicts};
+    preservedOriginalProducts: target.summary?.originals ?? target.products.filter(row => !mappedIds.has(row.id)).length, conflicts};
   for (const entry of snapshot.entries) {
     const previous = sources.get(entry.key);
     const existing = previous ? products.get(previous.product_id) : null;
@@ -231,10 +275,12 @@ async function initializePublishTables(client) {
   CREATE TABLE IF NOT EXISTS catalog_search_indexes (index_key TEXT PRIMARY KEY);`);
 }
 
-export async function publishCatalog({client, snapshot, apply = false, expectedBaseline, expectedSnapshotHash, targetIdentity,
+export async function publishCatalog({client, snapshot, sourceKeys, apply = false, expectedBaseline, expectedSnapshotHash, targetIdentity,
   conflictMode = 'skip', batchSize = 500, imageBatchSize = 1000, now = () => new Date().toISOString(), log = () => {}}) {
   if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 1000 || !Number.isSafeInteger(imageBatchSize) || imageBatchSize < 1 || imageBatchSize > 2000) fail('INVALID_BATCH_SIZE', 'Choose bounded catalog publication batches.');
   if (apply && (!HASH.test(expectedBaseline || '') || !HASH.test(expectedSnapshotHash || '') || snapshot.hash !== expectedSnapshotHash)) fail('REVIEW_REQUIRED', 'Apply requires matching target and source hashes from the dry run.');
+  sourceKeys = catalogPublishSourceKeys(sourceKeys ?? snapshot.sourceKeys);
+  if (sourceKeys && !same(sourceKeys, snapshot.entries.map(entry => entry.key).sort())) fail('INVALID_SNAPSHOT_SCOPE', 'The selected source identities do not match the reviewed snapshot.');
   let started = false;
   try {
     await client.query(apply ? 'BEGIN ISOLATION LEVEL SERIALIZABLE' : 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY'); started = true;
@@ -245,11 +291,12 @@ export async function publishCatalog({client, snapshot, apply = false, expectedB
       const {rows: [tables]} = await client.query(`SELECT to_regclass('catalog_import_sources') AS sources,to_regclass('catalog_import_images') AS images,to_regclass('catalog_publish_receipts') AS receipts`);
       for (const table of ['sources', 'images', 'receipts']) if (tables[table]) await client.query(`LOCK TABLE ${table === 'sources' ? 'catalog_import_sources' : table === 'images' ? 'catalog_import_images' : 'catalog_publish_receipts'} IN SHARE ROW EXCLUSIVE MODE`);
     }
-    const target = await inspectPublishTarget(client, {targetIdentity});
+    const target = await inspectPublishTarget(client, {targetIdentity, sourceKeys, imageIds: sourceKeys ? [...new Set(snapshot.entries.flatMap(entry => entry.images.map(image => image.image_id)))] : []});
     if (apply && target.hash !== expectedBaseline) fail('TARGET_BASELINE_CHANGED', 'The target catalog changed after the dry run.');
     const plan = planCatalogPublish(snapshot, target, {conflictMode});
-    const report = {...plan.report, mode: apply ? 'apply' : 'dry-run', targetProductsBefore: target.products.length, targetImagesBefore: target.images.length,
-      targetProductsAfter: target.products.length + plan.report.inserted, statements: 0, mappingSample: plan.mappings.slice(0, 20)};
+    const totalProducts = target.summary?.products ?? target.products.length, totalImages = target.summary?.images ?? target.images.length, totalSources = target.summary?.sources ?? target.sources.length;
+    const report = {...plan.report, mode: apply ? 'apply' : 'dry-run', targetProductsBefore: totalProducts, targetImagesBefore: totalImages,
+      targetProductsAfter: totalProducts + plan.report.inserted, statements: 0, mappingSample: plan.mappings.slice(0, 20)};
     if (!apply) {await client.query('ROLLBACK'); started = false; return report;}
     if (plan.changes.length) {
       await initializePublishTables(client);
@@ -275,10 +322,10 @@ export async function publishCatalog({client, snapshot, apply = false, expectedB
       const {rows: [counts]} = await client.query('SELECT (SELECT COUNT(*) FROM products) AS products,(SELECT COUNT(*) FROM catalog_import_sources) AS sources,(SELECT COUNT(*) FROM catalog_import_images) AS images');
       const changedIdSet = new Set(changedIds);
       const replacedImages = target.images.filter(image => changedIdSet.has(image.product_id)).length;
-      if (Number(counts.products) !== report.targetProductsAfter || Number(counts.sources) !== target.sources.length + report.inserted
-        || Number(counts.images) !== target.images.length - replacedImages + images.length) fail('CATALOG_WRITE_MISMATCH', 'Published catalog counts did not match the reviewed plan.');
+      if (Number(counts.products) !== report.targetProductsAfter || Number(counts.sources) !== totalSources + report.inserted
+        || Number(counts.images) !== totalImages - replacedImages + images.length) fail('CATALOG_WRITE_MISMATCH', 'Published catalog counts did not match the reviewed plan.');
       report.targetImagesAfter = Number(counts.images);
-    } else report.targetImagesAfter = target.images.length;
+    } else report.targetImagesAfter = totalImages;
     await client.query('COMMIT'); started = false;
     return report;
   } catch (error) {

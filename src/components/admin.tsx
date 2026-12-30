@@ -36,6 +36,16 @@ type Review = Prescription & {
   status: string;
   notes: string;
 };
+type Section = "deliveryAreas" | "products" | "doctors" | "orders" | "appointments" | "prescriptions";
+type ProductPage = {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  hasPrevious: boolean;
+  hasNext: boolean;
+  query: string;
+};
 type Data = {
   deliveryAreas: DeliveryArea[];
   products: Catalog[];
@@ -43,8 +53,9 @@ type Data = {
   orders: Order[];
   appointments: Appointment[];
   prescriptions: Review[];
+  counts: Record<Section, number>;
+  productPagination: ProductPage;
 };
-type Section = keyof Data;
 const sections = [
   { id: "products", label: "Products", icon: Package },
   { id: "orders", label: "Orders", icon: ShoppingBag },
@@ -153,6 +164,7 @@ async function request<T>(
   account: string,
   body?: unknown,
   method = "GET",
+  signal?: AbortSignal,
 ): Promise<T> {
   const response = await fetch(`/api/admin${path}`, {
     method,
@@ -162,7 +174,7 @@ async function request<T>(
       ...(body === undefined ? {} : { "Content-Type": "application/json" }),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(30000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000),
   });
   const value = await response.json();
   if (!response.ok) throw new Error(value.error || "Request failed.");
@@ -179,14 +191,35 @@ export default function Admin() {
   const account = state.auth.user?.id || "";
   const currentAccount = useRef(account);
   currentAccount.current = account;
-  const [data, setData] = useState<Data | null>(null),
+  const [storedData, setData] = useState<Data | null>(null),
+    [dataAccount, setDataAccount] = useState(""),
     [section, setSection] = useState<Section>("products"),
     [query, setQuery] = useState("");
+  const [productRequest, setProductRequest] = useState({page: 1, query: ""});
+  const productRequestRef = useRef(productRequest);
+  productRequestRef.current = productRequest;
+  const [loadedProductRequest, setLoadedProductRequest] = useState("");
+  const [productsLoading, setProductsLoading] = useState(false);
+  const loadVersion = useRef(0);
+  const loadController = useRef<AbortController | null>(null);
+  const lastAccount = useRef(account);
+  const mounted = useRef(true);
+  const data = dataAccount === account ? storedData : null;
+  const productRequestKey = JSON.stringify(productRequest);
+  const productsReady = Boolean(data) && loadedProductRequest === productRequestKey;
   const [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<Editor | null>(null);
   const editorOpen = Boolean(editing);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      loadVersion.current += 1;
+      loadController.current?.abort();
+    };
+  }, []);
   useEffect(() => {
     if (!editorOpen) return;
     const previous = document.activeElement as HTMLElement | null;
@@ -220,52 +253,88 @@ export default function Admin() {
     };
   }, [editorOpen, busy]);
   async function refresh() {
-    const forAccount = account;
-    const refreshed = await request<Data>("", forAccount);
-    if (currentAccount.current === forAccount) setData(refreshed);
+    const forAccount = currentAccount.current;
+    if (!forAccount) return;
+    const requested = productRequestRef.current;
+    const requestedKey = JSON.stringify(requested);
+    const version = ++loadVersion.current;
+    loadController.current?.abort();
+    const controller = new AbortController();
+    loadController.current = controller;
+    setProductsLoading(true);
+    setError("");
+    const current = () => mounted.current && currentAccount.current === forAccount && loadVersion.current === version;
+    try {
+      const params = new URLSearchParams({page: String(requested.page), pageSize: "100"});
+      if (requested.query) params.set("q", requested.query);
+      const refreshed = await request<Data>(`?${params}`, forAccount, undefined, "GET", controller.signal);
+      if (current()) {
+        setData(refreshed);
+        setDataAccount(forAccount);
+        setLoadedProductRequest(requestedKey);
+      }
+    } catch (cause) {
+      if (current() && !controller.signal.aborted) {
+        setError(cause instanceof Error ? cause.message : "Unable to load products.");
+        throw cause;
+      }
+    } finally {
+      if (current()) setProductsLoading(false);
+    }
   }
   useEffect(() => {
-    let active = true;
-    setData(null);
-    setError("");
-    if (account)
-      request<Data>("", account)
-        .then((value) => {
-          if (active) setData(value);
-        })
-        .catch((cause) => {
-          if (active) setError(cause.message);
-        });
+    if (lastAccount.current !== account) {
+      lastAccount.current = account;
+      setData(null);
+      setDataAccount("");
+      setLoadedProductRequest("");
+      setError("");
+      setNotice("");
+      setBusy(false);
+      setEditing(null);
+      setQuery("");
+      if (productRequest.page !== 1 || productRequest.query) {
+        setProductRequest({page: 1, query: ""});
+        return;
+      }
+    }
+    if (account) void refresh().catch(() => {});
+    else setProductsLoading(false);
     return () => {
-      active = false;
+      loadVersion.current += 1;
+      loadController.current?.abort();
     };
-  }, [account]);
+  }, [account, productRequest]);
   async function perform(
     action: () => Promise<unknown>,
     message = "Changes saved.",
   ) {
+    const forAccount = currentAccount.current;
     setBusy(true);
     setError("");
     setNotice("");
     try {
       await action();
+      if (!mounted.current || currentAccount.current !== forAccount) return false;
       await refresh();
-      setNotice(message);
+      if (mounted.current && currentAccount.current === forAccount) setNotice(message);
       return true;
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Unable to save changes.",
-      );
+      if (mounted.current && currentAccount.current === forAccount)
+        setError(cause instanceof Error ? cause.message : "Unable to save changes.");
       return false;
     } finally {
-      setBusy(false);
+      if (mounted.current && currentAccount.current === forAccount) setBusy(false);
     }
   }
   const title = sections.find((item) => item.id === section)!.label;
-  const rows =
+  const rows = section === "products" ? (productsReady ? data!.products : []) :
     data?.[section].filter((row) =>
       JSON.stringify(row).toLowerCase().includes(query.toLowerCase()),
     ) || [];
+  const productPage = data?.productPagination;
+  const productStart = productPage && productPage.total ? (productPage.page - 1) * productPage.pageSize + 1 : 0;
+  const productEnd = productPage ? Math.min(productPage.page * productPage.pageSize, productPage.total) : 0;
   return (
     <div className="admin-app">
       <aside className="admin-sidebar">
@@ -286,13 +355,13 @@ export default function Admin() {
               className={section === item.id ? "selected" : ""}
               onClick={() => {
                 setSection(item.id);
-                setQuery("");
+                setQuery(item.id === "products" ? productRequest.query : "");
                 setEditing(null);
               }}
             >
               <item.icon size={19} />
               {item.label}
-              <span>{data?.[item.id].length ?? "—"}</span>
+              <span>{data?.counts[item.id] ?? "—"}</span>
             </button>
           ))}
         </nav>
@@ -333,8 +402,8 @@ export default function Admin() {
             {data && (
               <button
                 className="admin-secondary"
-                disabled={busy}
-                onClick={() => void perform(refresh, "Data refreshed.")}
+                disabled={busy || productsLoading}
+                onClick={() => void perform(async () => {}, "Data refreshed.")}
               >
                 <RefreshCw size={16} /> Refresh
               </button>
@@ -374,7 +443,7 @@ export default function Admin() {
               <p>
                 Your account ID: <code>{account}</code>
               </p>
-              <button onClick={() => void perform(refresh)}>Retry</button>
+              <button disabled={productsLoading} onClick={() => void perform(async () => {})}>Retry</button>
             </div>
           ) : (
             <>
@@ -384,11 +453,11 @@ export default function Admin() {
                     key={item.id}
                     onClick={() => {
                       setSection(item.id);
-                      setQuery("");
+                      setQuery(item.id === "products" ? productRequest.query : "");
                     }}
                   >
                     <item.icon size={20} />
-                    <strong>{data[item.id].length}</strong>
+                    <strong>{data.counts[item.id]}</strong>
                     <span>{item.label}</span>
                   </button>
                 ))}
@@ -409,26 +478,35 @@ export default function Admin() {
                   />
                 ) : (
                   <>
-                    {section === "products" && (
-                      <ProductImageImporter key={account} products={data.products as (Product & {archived?: boolean})[]} account={account} onSaved={refresh} />
-                    )}
                     <div className="admin-toolbar">
                       <div>
                         <h2>{title} directory</h2>
                         <p>
-                          {rows.length} records · Changes are saved to your
-                          database
+                          {section === "products"
+                            ? productsReady && productPage
+                              ? `${productPage.total.toLocaleString("en-IN")} matching products · ${data.counts.products.toLocaleString("en-IN")} in catalog`
+                              : "Search by name, ID, brand or composition."
+                            : `${rows.length} records · Changes are saved to your database`}
                         </p>
                       </div>
-                      <label className="admin-search">
+                      <form className="admin-search" role="search" onSubmit={(event) => {
+                        event.preventDefault();
+                        if (section === "products") {
+                          setNotice("");
+                          setEditing(null);
+                          setProductRequest({page: 1, query: query.trim()});
+                        }
+                      }}>
                         <Search size={17} />
                         <input
                           aria-label={`Search ${title}`}
-                          placeholder={`Search ${title.toLowerCase()}…`}
+                          placeholder={section === "products" ? "Name, ID, brand or composition" : `Search ${title.toLowerCase()}…`}
                           value={query}
+                          maxLength={section === "products" ? 200 : undefined}
                           onChange={(e) => setQuery(e.target.value)}
                         />
-                      </label>
+                        {section === "products" && <button className="admin-secondary" type="submit" disabled={busy}>Search</button>}
+                      </form>
                       {["products", "doctors"].includes(section) && (
                         <button
                           className="admin-primary"
@@ -446,6 +524,27 @@ export default function Admin() {
                         </button>
                       )}
                     </div>
+                    {section === "products" && productPage && (
+                      <div className="admin-toolbar" aria-label="Product pages">
+                        <p role="status">
+                          {productsLoading ? "Loading products…" : productsReady
+                            ? `${productStart.toLocaleString("en-IN")}–${productEnd.toLocaleString("en-IN")} of ${productPage.total.toLocaleString("en-IN")} · Page ${productPage.page} of ${productPage.totalPages}`
+                            : "Search products or refresh to retry."}
+                        </p>
+                        <button className="admin-secondary" disabled={busy || productsLoading || !productsReady || !productPage.hasPrevious} onClick={() => {
+                          setEditing(null);
+                          setProductRequest({page: productPage.page - 1, query: productRequest.query});
+                        }}>Previous</button>
+                        <button className="admin-secondary" disabled={busy || productsLoading || !productsReady || !productPage.hasNext} onClick={() => {
+                          setEditing(null);
+                          setProductRequest({page: productPage.page + 1, query: productRequest.query});
+                        }}>Next</button>
+                        <p>Search the catalog to find a product. Image imports apply to this page.</p>
+                      </div>
+                    )}
+                    {section === "products" && productsReady && (
+                      <ProductImageImporter key={`${account}:${loadedProductRequest}`} products={data.products as (Product & {archived?: boolean})[]} account={account} onSaved={refresh} />
+                    )}
                     <div className="admin-table-scroll">
                       <table>
                         <thead>
@@ -682,12 +781,16 @@ export default function Admin() {
                         <div className="admin-empty">
                           <Search size={25} />
                           <h3>
-                            {query
+                            {section === "products" && !productsReady
+                              ? productsLoading ? "Loading products…" : "Products not loaded"
+                              : query
                               ? "No matching records"
                               : `No ${title.toLowerCase()} yet`}
                           </h3>
                           <p>
-                            {query
+                            {section === "products" && !productsReady
+                              ? "Use Search or Refresh to load a product page."
+                              : query
                               ? "Try another name or reference."
                               : "New records will appear here."}
                           </p>
