@@ -1,12 +1,14 @@
 import {createHash} from 'node:crypto';
 import {HttpError} from './errors.mjs';
 import {catalogSearchCategory} from './elasticsearch.mjs';
-import {activeCatalogSql, catalogJsonText} from './imported-catalog.mjs';
+import {activeCatalogSql, catalogJsonText, validMoney} from './imported-catalog.mjs';
 
 const SEARCH_UNAVAILABLE = 'Product search is currently unavailable. Please browse the catalog or try again later.';
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/;
 const BATCH_SIZE = 100;
 const PUBLIC_INDEX_FIELDS = ['name', 'type', 'size', 'price', 'old', 'brand', 'manufacturer', 'composition', 'aliases'];
+const BROWSE_SORTS = new Set(['relevance', 'price-asc', 'price-desc', 'name-asc', 'discount-desc']);
+const BROWSE_ONLY_MESSAGE = 'Clear your search to use price, sorting or availability filters.';
 const unavailable = () => new HttpError(503, SEARCH_UNAVAILABLE);
 const normalized = value => value.normalize('NFKC').replace(/\s+/gu, ' ').trim();
 const folded = value => normalized(value).toLocaleLowerCase('en-US');
@@ -18,7 +20,7 @@ function queryText(value, maximum, label) {
   return normalized(value);
 }
 
-function searchOptions({query = '', brand = '', category = '', limit = 20, offset = 0} = {}) {
+function searchOptions({query = '', brand = '', category = '', limit = 20, offset = 0, sort = 'relevance', minPrice, maxPrice, availability = 'all'} = {}) {
   const options = {
     query: queryText(query, 120, 'search'),
     brand: queryText(brand, 120, 'brand'),
@@ -29,12 +31,24 @@ function searchOptions({query = '', brand = '', category = '', limit = 20, offse
     throw new HttpError(422, 'Choose a valid search page.');
   }
   options.category = folded(options.category) === 'all' ? '' : catalogSearchCategory(options.category);
+  if (!BROWSE_SORTS.has(sort) || !['all', 'orderable'].includes(availability)) throw new HttpError(422, 'Choose valid catalog filters.');
+  if ((minPrice !== undefined && !validMoney(minPrice)) || (maxPrice !== undefined && !validMoney(maxPrice))
+    || (minPrice !== undefined && maxPrice !== undefined && Math.round(minPrice * 100) > Math.round(maxPrice * 100))) throw new HttpError(422, 'Enter a valid price range.');
+  // Keep default requests and their response envelopes compatible. These browse
+  // controls deliberately do not use the current text-search index's prices.
+  if (sort !== 'relevance') options.sort = sort;
+  if (minPrice !== undefined) options.minPrice = Math.round(minPrice * 100) / 100;
+  if (maxPrice !== undefined) options.maxPrice = Math.round(maxPrice * 100) / 100;
+  if (availability !== 'all') options.availability = availability;
+  if (options.query && (sort !== 'relevance' || minPrice !== undefined || maxPrice !== undefined || availability !== 'all')) {
+    throw new HttpError(422, BROWSE_ONLY_MESSAGE);
+  }
   return options;
 }
 
 export function parseSearchParams(params) {
   if (!(params instanceof URLSearchParams)) throw new HttpError(422, 'Enter valid search parameters.');
-  const allowed = new Set(['q', 'brand', 'category', 'limit', 'offset']);
+  const allowed = new Set(['q', 'brand', 'category', 'limit', 'offset', 'sort', 'minPrice', 'maxPrice', 'availability']);
   for (const key of params.keys()) {
     if (!allowed.has(key) || params.getAll(key).length !== 1) throw new HttpError(422, 'Enter valid search parameters once each.');
   }
@@ -44,9 +58,17 @@ export function parseSearchParams(params) {
     if (!/^(?:0|[1-9]\d*)$/.test(value)) throw new HttpError(422, 'Choose a valid search page.');
     return Number(value);
   };
+  const priceValue = key => {
+    const value = params.get(key);
+    if (value === null) return undefined;
+    if (!/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(value)) throw new HttpError(422, 'Enter a valid price range.');
+    return Number(value);
+  };
   return searchOptions({
     query: params.get('q') ?? '', brand: params.get('brand') ?? '', category: params.get('category') ?? '',
     limit: pageValue('limit', 20), offset: pageValue('offset', 0),
+    sort: params.get('sort') ?? 'relevance', minPrice: priceValue('minPrice'), maxPrice: priceValue('maxPrice'),
+    availability: params.get('availability') ?? 'all',
   });
 }
 
@@ -174,6 +196,18 @@ export async function createCatalogSearch({db, engine}) {
       ...(deferAcknowledgement ? {receipts: rows.map(row => ({id: row.id, revision: row.revision})), lastId: Number(rows.at(-1).id)} : {})};
   }
 
+  function rawCatalogMoney(field) {
+    return db.dialect === 'postgres'
+      ? `CASE WHEN jsonb_typeof(data::jsonb -> '${field}') = 'number' THEN (data::jsonb ->> '${field}')::numeric END`
+      : `CASE WHEN json_type(data, '$.${field}') IN ('integer','real') THEN json_extract(data, '$.${field}') END`;
+  }
+
+  function roundedCatalogMoney(value) {
+    return `(CASE WHEN (${value}) BETWEEN 0 AND 10000000
+      AND ABS((${value}) * 100 - ROUND((${value}) * 100)) < 0.000001
+      THEN ROUND((${value}) * 100) / 100.0 END)`;
+  }
+
   function browseWhere({brand, category}) {
     const clauses = [activeCatalogSql(db)];
     const values = [];
@@ -186,11 +220,80 @@ export async function createCatalogSearch({db, engine}) {
     return {where: clauses.join(' AND '), values};
   }
 
+  function browseOrder(sort = 'relevance') {
+    if (sort === 'name-asc') {
+      const name = normalizedSql(catalogJsonText(db, 'name'));
+      return `LOWER(${name}),${name},id`;
+    }
+    return 'id';
+  }
+
+  function pricedBrowse(options) {
+    const base = browseWhere({brand: options.brand, category: options.category});
+    const needsMrp = options.sort === 'discount-desc' || options.availability === 'orderable';
+    const needsName = options.sort === 'name-asc';
+    const amounts = ['id', `${rawCatalogMoney('price')} AS catalog_raw_price`];
+    const prices = ['id', `${roundedCatalogMoney('catalog_raw_price')} AS catalog_price`];
+    const selected = ['id', 'catalog_price'];
+    if (needsMrp) {
+      amounts.push(`${rawCatalogMoney('old')} AS catalog_raw_mrp`);
+      prices.push(`${roundedCatalogMoney('catalog_raw_mrp')} AS catalog_mrp`);
+      selected.push('catalog_mrp');
+    }
+    if (needsName) {
+      amounts.push(`${normalizedSql(catalogJsonText(db, 'name'))} AS catalog_name`);
+      prices.push('catalog_name'); selected.push('catalog_name');
+    }
+    if (options.availability === 'orderable') {
+      amounts.push(`COALESCE(${catalogJsonText(db, 'orderable')},'true') AS catalog_orderable`);
+      prices.push('catalog_orderable');
+    }
+    // Materialize only ids and small scalar fields, never whole product JSON.
+    // This prevents PostgreSQL from expanding repeated JSON/numeric expressions
+    // into every discount comparison and fetches product data only after LIMIT.
+    const cte = `WITH catalog_amounts AS MATERIALIZED (
+      SELECT ${amounts.join(',')} FROM products WHERE ${base.where}
+    ), catalog_prices AS MATERIALIZED (
+      SELECT ${prices.join(',')} FROM catalog_amounts
+    )`;
+    const clauses = [], values = [...base.values];
+    if (options.minPrice !== undefined) {clauses.push('catalog_price >= ?'); values.push(options.minPrice);}
+    if (options.maxPrice !== undefined) {clauses.push('catalog_price <= ?'); values.push(options.maxPrice);}
+    if (options.availability === 'orderable') clauses.push("catalog_orderable NOT IN ('false','0') AND catalog_price IS NOT NULL AND catalog_mrp > 0 AND catalog_mrp >= catalog_price");
+    const where = clauses.length ? clauses.join(' AND ') : '1 = 1';
+    let order = 'id';
+    if (options.sort === 'price-asc' || options.sort === 'price-desc') {
+      order = `CASE WHEN catalog_price IS NULL THEN 1 ELSE 0 END,catalog_price ${options.sort === 'price-asc' ? 'ASC' : 'DESC'},id`;
+    } else if (options.sort === 'name-asc') order = 'LOWER(catalog_name),catalog_name,id';
+    else if (options.sort === 'discount-desc') {
+      const discount = `(CASE WHEN catalog_price IS NULL OR catalog_mrp IS NULL OR catalog_mrp <= 0 THEN NULL
+        WHEN ROUND(catalog_price * 100) >= ROUND(catalog_mrp * 100) THEN 0
+        ELSE (ROUND(catalog_mrp * 100) - ROUND(catalog_price * 100)) * 100.0 / ROUND(catalog_mrp * 100) END)`;
+      order = `CASE WHEN ${discount} IS NULL THEN 1 ELSE 0 END,${discount} DESC,id`;
+    }
+    return {
+      rows: `${cte}, catalog_page AS (
+        SELECT ${selected.join(',')} FROM catalog_prices WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?
+      ) SELECT id,data FROM catalog_page JOIN products USING(id) ORDER BY ${order}`,
+      count: clauses.length ? `${cte} SELECT COUNT(*) AS count FROM catalog_prices WHERE ${where}`
+        : `SELECT COUNT(*) AS count FROM products WHERE ${base.where}`,
+      values,
+      countValues: clauses.length ? values : base.values,
+    };
+  }
+
   async function search(input = {}) {
     const options = searchOptions(input);
     if (!options.query) {
+      if (['price-asc', 'price-desc', 'discount-desc'].includes(options.sort) || options.minPrice !== undefined
+        || options.maxPrice !== undefined || options.availability === 'orderable') {
+        const sql = pricedBrowse(options);
+        const rows = await db.prepare(sql.rows).all(...sql.values, options.limit, options.offset);
+        const count = await db.prepare(sql.count).get(...sql.countValues);
+        return {...options, products: rows.map(readProduct), total: Number(count.count), engine: 'catalog', suggestions: []};
+      }
       const {where, values} = browseWhere(options);
-      const rows = await db.prepare(`SELECT id,data FROM products WHERE ${where} ORDER BY id LIMIT ? OFFSET ?`).all(...values, options.limit, options.offset);
+      const rows = await db.prepare(`SELECT id,data FROM products WHERE ${where} ORDER BY ${browseOrder(options.sort)} LIMIT ? OFFSET ?`).all(...values, options.limit, options.offset);
       const count = await db.prepare(`SELECT COUNT(*) AS count FROM products WHERE ${where}`).get(...values);
       return {...options, products: rows.map(readProduct), total: Number(count.count), engine: 'catalog', suggestions: []};
     }

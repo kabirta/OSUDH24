@@ -171,11 +171,11 @@ interface SearchState {
   lastCount: number;
 }
 
-export function useCatalogSearch({query, category, brand, version = 0}: CatalogSearchInput) {
+export function useCatalogSearch({query, category, brand, version = 0, sort = 'relevance', minPrice, maxPrice, availability = 'all'}: CatalogSearchInput) {
   const q = query.trim().replace(/\s+/g, ' ');
   const selectedCategory = category === 'All' ? '' : category.trim();
   const selectedBrand = brand.trim();
-  const inputKey = JSON.stringify([q, selectedCategory, selectedBrand, version]);
+  const inputKey = JSON.stringify([q, selectedCategory, selectedBrand, version, sort, String(minPrice), String(maxPrice), availability]);
   const context = useRef({inputKey, generation: 0});
   if (context.current.inputKey !== inputKey) context.current = {inputKey, generation: context.current.generation + 1};
   const key = JSON.stringify([context.current.generation, inputKey]);
@@ -200,7 +200,24 @@ export function useCatalogSearch({query, category, brand, version = 0}: CatalogS
         if (current()) setState(previous => ({...previous, loading: false, error: 'Enter a search, category or brand of up to 120 characters.'}));
         return;
       }
+      if (!['relevance', 'price-asc', 'price-desc', 'name-asc', 'discount-desc'].includes(sort) || !['all', 'orderable'].includes(availability)) {
+        if (current()) setState(previous => ({...previous, loading: false, error: 'Choose valid catalog filters.'}));
+        return;
+      }
+      if ((minPrice !== undefined && !money(minPrice)) || (maxPrice !== undefined && !money(maxPrice))
+        || (minPrice !== undefined && maxPrice !== undefined && Math.round(minPrice * 100) > Math.round(maxPrice * 100))) {
+        if (current()) setState(previous => ({...previous, loading: false, error: 'Enter a valid price range.'}));
+        return;
+      }
+      if (q && (sort !== 'relevance' || minPrice !== undefined || maxPrice !== undefined || availability !== 'all')) {
+        if (current()) setState(previous => ({...previous, loading: false, error: 'Clear your search to use price, sorting or availability filters.'}));
+        return;
+      }
       const parameters = new URLSearchParams({q, category: selectedCategory, brand: selectedBrand, limit: String(PAGE_SIZE), offset: String(offset)});
+      if (sort !== 'relevance') parameters.set('sort', sort);
+      if (minPrice !== undefined) parameters.set('minPrice', String(Math.round(minPrice * 100) / 100));
+      if (maxPrice !== undefined) parameters.set('maxPrice', String(Math.round(maxPrice * 100) / 100));
+      if (availability !== 'all') parameters.set('availability', availability);
       void catalogJson(`/api/search?${parameters.toString()}`, controller.signal).then(value => {
         if (!current()) return;
         const result = searchFrom(value, offset);
@@ -221,7 +238,7 @@ export function useCatalogSearch({query, category, brand, version = 0}: CatalogS
       });
     }, q && offset === 0 ? 250 : 0);
     return () => {controller.abort(); clearTimeout(timer);};
-  }, [key, q, selectedCategory, selectedBrand, offset, attempt]);
+  }, [key, q, selectedCategory, selectedBrand, sort, minPrice, maxPrice, availability, offset, attempt]);
 
   const visible = state.key === key ? state : {...state, result: null, loading: true, error: '', lastCount: 0, lastOffset: 0};
   const hasMore = !visible.error && !!visible.result && visible.lastCount > 0

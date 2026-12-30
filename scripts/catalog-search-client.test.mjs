@@ -142,6 +142,58 @@ test('clearing a query or changing brand/category cancels obsolete work and star
   assert.deepEqual(Array.from(h.output.result.products, item => item.id), [2]);
 });
 
+test('browse controls are encoded as global API filters and reset pagination while ignoring stale results', async () => {
+  const input = {query: '', category: 'Medicines', brand: 'Alpha', sort: 'price-asc', minPrice: 0, maxPrice: 98.5, availability: 'orderable'};
+  const h = harness({input}); h.advance(0);
+  const parameters = new URL(h.requests[0].url, 'https://example.test').searchParams;
+  assert.equal(parameters.get('sort'), 'price-asc');
+  assert.equal(parameters.get('minPrice'), '0');
+  assert.equal(parameters.get('maxPrice'), '98.5');
+  assert.equal(parameters.get('availability'), 'orderable');
+  h.respond(0, page({query: '', ids: Array.from({length: 20}, (_, index) => index + 1), total: 25})); await h.flush();
+  h.loadMore(); h.advance(0);
+  assert.equal(new URL(h.requests[1].url, 'https://example.test').searchParams.get('offset'), '20');
+  h.update({...input, sort: 'price-desc', maxPrice: 50}); h.advance(0);
+  assert.equal(h.requests[1].options.signal.aborted, true);
+  assert.equal(h.output.result, null);
+  assert.equal(new URL(h.requests[2].url, 'https://example.test').searchParams.get('offset'), '0');
+  h.respond(1, page({query: '', ids: [21], total: 25, offset: 20})); await h.flush();
+  assert.equal(h.output.result, null);
+  h.respond(2, page({query: '', ids: [5], total: 1})); await h.flush();
+  assert.deepEqual(Array.from(h.output.result.products, item => item.id), [5]);
+  h.update({...input, availability: 'all', sort: 'discount-desc'}); h.advance(0);
+  assert.equal(new URL(h.requests[3].url, 'https://example.test').searchParams.has('availability'), false);
+  assert.equal(new URL(h.requests[3].url, 'https://example.test').searchParams.get('sort'), 'discount-desc');
+  assert.equal(new URL(h.requests[3].url, 'https://example.test').searchParams.get('offset'), '0');
+});
+
+test('invalid browse filters and query/filter combinations fail locally with an actionable message', () => {
+  const base = {query: '', category: 'All', brand: ''};
+  for (const change of [{sort: 'unknown'}, {availability: 'in_stock'}, {minPrice: NaN}, {maxPrice: Infinity}, {minPrice: -1}, {maxPrice: 1.001}, {minPrice: 100, maxPrice: 50}]) {
+    const h = harness({input: {...base, ...change}}); h.advance(0);
+    assert.equal(h.requests.length, 0);
+    assert.match(h.output.error, /valid catalog filters|valid price range/);
+  }
+  for (const change of [{sort: 'price-asc'}, {sort: 'discount-desc'}, {minPrice: 0}, {maxPrice: 100}, {availability: 'orderable'}]) {
+    const h = harness({input: {...base, query: 'tablet', ...change}}); h.advance(250);
+    assert.equal(h.requests.length, 0);
+    assert.match(h.output.error, /Clear your search/);
+  }
+  const defaults = harness({input: base}); defaults.advance(0);
+  const parameters = new URL(defaults.requests[0].url, 'https://example.test').searchParams;
+  for (const key of ['sort', 'minPrice', 'maxPrice', 'availability']) assert.equal(parameters.has(key), false);
+});
+
+test('accepted floating-point price bounds are encoded as canonical cent values', () => {
+  const h = harness({input: {query: '', category: 'All', brand: '', minPrice: 0.1 + 0.2, maxPrice: 0.3}});
+  h.advance(0);
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.output.error, '');
+  const parameters = new URL(h.requests[0].url, 'https://example.test').searchParams;
+  assert.equal(parameters.get('minPrice'), '0.3');
+  assert.equal(parameters.get('maxPrice'), '0.3');
+});
+
 test('pagination appends unique matches and returning to an old query resets its page', async () => {
   const h = harness(); h.advance(250);
   h.respond(0, page({ids: Array.from({length: 20}, (_, index) => index + 1), total: 21})); await h.flush();

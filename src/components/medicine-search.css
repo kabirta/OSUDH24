@@ -1,0 +1,25 @@
+.medicine-search{position:relative;min-width:0}
+.medicine-search[data-open=true]{z-index:60}
+.medicine-search .medicine-search-field{display:flex;align-items:center;gap:12px;min-height:48px;border:1px solid var(--border);border-radius:8px;background:var(--input);padding-left:14px}
+.medicine-search .medicine-search-field:focus-within{outline:2px solid var(--blue);outline-offset:2px;border-color:var(--blue);background:var(--card)}
+.medicine-search label{flex-shrink:0;color:var(--muted);font-size:12px;font-weight:500}
+.medicine-search input{flex:1;min-width:0;width:100%;height:48px;padding:10px 0;border:0;background:transparent;color:var(--ink);font-size:14px;outline:none}
+.medicine-search input::-webkit-search-cancel-button{display:none}
+.medicine-search .medicine-search-clear{display:grid;place-items:center;flex-shrink:0;width:48px;height:48px;border:0;border-radius:8px;background:transparent;color:var(--muted)}
+.medicine-search .medicine-search-clear:hover{color:var(--orange-dark);background:var(--orange-soft)}
+.medicine-search .medicine-search-dropdown{position:absolute;top:calc(100% + 8px);inset-inline:0;z-index:20;overflow:hidden;border:1px solid var(--border);border-radius:8px;background:var(--card);box-shadow:0 8px 24px rgba(18,32,56,.12)}
+.medicine-search .medicine-search-status{margin:0;padding:16px;color:var(--muted);font-size:13px;line-height:1.5}
+.medicine-search .medicine-search-status[role=alert]{color:#b91c1c}
+.medicine-search .medicine-search-options{max-height:min(420px,50dvh);overflow-y:auto;overscroll-behavior:contain}
+.medicine-search .medicine-search-option{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:48px;padding:12px 16px;border:0;background:var(--card);color:var(--ink);text-align:left;font-size:13px;font-weight:500;line-height:1.5;transition:background-color 150ms ease}
+.medicine-search .medicine-search-option[aria-selected=true],.medicine-search .medicine-search-option:hover{background:var(--blue-soft)}
+.medicine-search .medicine-search-product{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.medicine-search .medicine-search-product small{font-size:12px;font-weight:400;color:var(--muted)}
+.medicine-search .medicine-search-price{flex-shrink:0;max-width:46%;color:var(--ink);font-size:12px;font-variant-numeric:tabular-nums}
+.medicine-search .medicine-search-spelling{border-top:1px solid var(--border)}
+.medicine-search .medicine-search-spelling>p{margin:0;padding:12px 16px 4px;font-size:12px;color:var(--muted)}
+.medicine-search .medicine-search-suggestion{color:var(--blue)}
+.medicine-search .medicine-search-all{display:block;width:100%;min-height:48px;padding:12px 16px;border:0;border-top:1px solid var(--border);background:var(--input);color:var(--blue);text-align:left;font-size:13px;font-weight:600;transition:background-color 150ms ease}
+.medicine-search .medicine-search-all:hover{background:var(--orange-soft);color:var(--orange-dark)}
+.medicine-search button:focus-visible{outline:2px solid var(--blue);outline-offset:-3px}
+@media(max-width:767px){.medicine-search input{font-size:16px}.medicine-search .medicine-search-option{gap:12px}}

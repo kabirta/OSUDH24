@@ -1,0 +1,69 @@
+.medicine-header{position:relative;z-index:40;width:100%;background:var(--card);color:var(--ink);font-family:'Poppins','DM Sans',sans-serif}
+.medicine-header .medicine-header-top{display:flex;align-items:center;gap:16px;height:64px;padding:0 20px;border-bottom:1px solid var(--border)}
+.medicine-header .medicine-header-logo{display:flex;align-items:center;justify-content:flex-start;flex:0 0 112px;width:112px;height:64px}
+.medicine-header .medicine-header-logo img{display:block;width:112px;max-width:100%;height:44px;object-fit:contain;object-position:left center}
+.medicine-header .medicine-header-services{display:flex;align-items:stretch;justify-content:space-between;gap:14px;flex:1;min-width:0;height:64px;overflow-x:auto;scrollbar-width:none}
+.medicine-header .medicine-header-services::-webkit-scrollbar,.medicine-header .medicine-header-category-strip::-webkit-scrollbar{display:none}
+.medicine-header .medicine-header-services>button{flex-shrink:0;min-height:64px;padding:0 2px;border:0;border-bottom:3px solid transparent;background:transparent;color:var(--ink);font:600 14px/1.3 'Poppins','DM Sans',sans-serif;white-space:nowrap;transition:color 150ms ease,border-color 150ms ease}
+.medicine-header .medicine-header-services>button:hover{color:var(--blue)}
+.medicine-header .medicine-header-services>button.is-active{color:var(--orange-dark);border-bottom-color:var(--orange)}
+.medicine-header .medicine-header-actions{display:flex;align-items:center;gap:12px;flex-shrink:0}
+.medicine-header .medicine-header-actions>button{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:4px;border:0;background:transparent;color:var(--ink);font-size:12px;font-weight:400;white-space:nowrap}
+.medicine-header .medicine-header-actions>button:hover{color:var(--blue)}
+.medicine-header .medicine-header-account>span{max-width:108px;overflow:hidden;text-overflow:ellipsis}
+@media(min-width:1200px){.medicine-header .medicine-header-account{min-width:115px}}
+.medicine-header .medicine-header-mobile-icon,.medicine-header .medicine-header-location-mobile{display:none}
+.medicine-header .medicine-header-cart{position:relative;gap:2px;min-width:40px}
+.medicine-header .medicine-header-cart>span{display:grid;place-items:center;min-width:18px;height:18px;padding:0 3px;border-radius:4px;background:var(--orange);color:var(--ink);font-size:10px;font-weight:600}
+.medicine-header .medicine-header-search-row{display:grid;grid-template-columns:240px minmax(320px,600px) minmax(0,1fr);align-items:center;gap:12px;height:58px;padding:0 38px;border-bottom:1px solid var(--border)}
+.medicine-header .medicine-header-location{align-items:center;gap:8px;min-width:0;min-height:48px;padding:0 14px;border:0;border-radius:4px;background:var(--surface);color:var(--ink);font-size:13px;font-weight:500;text-align:left}
+.medicine-header .medicine-header-location-desktop{display:flex}
+.medicine-header .medicine-header-location>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.medicine-header .medicine-header-location>svg{flex-shrink:0}
+.medicine-header .medicine-header-location:hover{background:var(--blue-soft)}
+.medicine-header .medicine-header-search-mobile{display:none}
+.medicine-header .medicine-search-field{height:48px;min-height:48px;border:0;border-radius:4px;background:var(--surface)}
+.medicine-header .medicine-search input{height:48px;font-family:inherit}
+.medicine-header .medicine-search-clear{height:48px;border-radius:4px}
+.medicine-header .medicine-search label{font-family:inherit}
+.medicine-header .medicine-header-quick-order{display:flex;align-items:center;justify-content:flex-end;gap:20px;min-width:0}
+.medicine-header .medicine-header-welcome{min-height:48px;padding:4px 0;border:0;background:transparent;color:var(--ink);font-size:12px;font-weight:400;white-space:nowrap}
+.medicine-header .medicine-header-welcome:hover{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
+.medicine-header .medicine-header-order-button{min-height:48px;padding:10px 20px;border:0;border-radius:4px;background:var(--orange);color:var(--ink);font-size:13px;font-weight:600;white-space:nowrap;transition:background-color 150ms ease}
+.medicine-header .medicine-header-order-button:hover{background:var(--orange-hover)}
+.medicine-header .medicine-header-categories{position:relative;height:35px;width:90%;margin:0 auto;background:var(--card)}
+.medicine-header .medicine-header-category-strip{display:flex;align-items:stretch;justify-content:space-between;gap:8px;height:35px;min-width:0;overflow-x:auto;scrollbar-width:none}
+.medicine-header .medicine-header-category{display:inline-flex;align-items:center;justify-content:center;gap:4px;flex-shrink:0;min-height:35px;padding:0 4px;border:0;background:transparent;color:var(--ink);font-size:12px;font-weight:400;white-space:nowrap}
+.medicine-header .medicine-header-category:hover,.medicine-header .medicine-header-category[aria-expanded=true]{color:var(--blue)}
+.medicine-header .medicine-header-category-menu{position:absolute;top:100%;z-index:50;width:260px;max-width:100%;padding:8px;border:1px solid var(--border);border-radius:4px;background:var(--card);box-shadow:0 8px 24px rgba(18,32,56,.12)}
+.medicine-header .medicine-header-category-menu>button{display:block;width:100%;min-height:48px;padding:12px;border:0;border-radius:4px;background:transparent;color:var(--ink);text-align:left;font-size:13px;font-weight:400;line-height:1.5;overflow-wrap:anywhere}
+.medicine-header .medicine-header-category-menu>button:hover,.medicine-header .medicine-header-category-menu>button:focus-visible{background:var(--blue-soft);color:var(--blue)}
+.medicine-header button:focus-visible,.medicine-header a:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+@media(max-width:1199px) and (min-width:768px){
+  .medicine-header .medicine-header-top{gap:12px}.medicine-header .medicine-header-services{justify-content:flex-start;gap:16px}
+  .medicine-header .medicine-header-actions{gap:8px}.medicine-header .medicine-header-actions>button{font-size:11px}
+  .medicine-header .medicine-header-search-row{grid-template-columns:190px minmax(220px,1fr) auto;padding-inline:24px}
+  .medicine-header .medicine-header-quick-order{gap:12px}.medicine-header .medicine-header-welcome{display:none}
+  .medicine-header .medicine-header-categories{width:calc(100% - 48px)}.medicine-header .medicine-header-category-strip{overflow-x:auto;justify-content:flex-start;gap:16px}
+}
+@media(max-width:767px){
+  .medicine-header .medicine-header-top{flex-wrap:wrap;gap:0 8px;height:auto;min-height:60px;padding:0 12px}
+  .medicine-header .medicine-header-logo{order:1;flex-basis:90px;width:90px;height:60px}.medicine-header .medicine-header-logo img{width:90px;height:36px}
+  .medicine-header .medicine-header-location-mobile{display:flex;order:2;flex:1;min-width:0;height:44px;min-height:44px;max-width:120px;padding:4px;gap:4px;font-size:11px}
+  .medicine-header .medicine-header-location-mobile>svg{width:14px}
+  .medicine-header .medicine-header-actions{order:3;gap:0;margin-left:auto}
+  .medicine-header .medicine-header-actions>button{width:40px;height:48px;padding:4px}
+  .medicine-header .medicine-header-account>span,.medicine-header .medicine-header-help>span,.medicine-header .medicine-header-actions>.medicine-header-offers{display:none}
+  .medicine-header .medicine-header-mobile-icon{display:block}
+  .medicine-header .medicine-header-cart{gap:0}.medicine-header .medicine-header-cart>svg{width:21px}.medicine-header .medicine-header-cart>span{min-width:15px;height:16px;font-size:9px}
+  .medicine-header .medicine-header-services{order:4;flex:0 0 100%;justify-content:flex-start;gap:20px;height:44px}
+  .medicine-header .medicine-header-services>button{min-height:44px;font-size:12px;padding-inline:0}
+  .medicine-header .medicine-header-search-row{display:flex;flex-direction:column;align-items:stretch;gap:8px;height:auto;padding:8px 12px}
+  .medicine-header .medicine-header-location-desktop,.medicine-header .medicine-header-search-desktop{display:none}
+  .medicine-header .medicine-header-search-mobile{display:block;width:100%}
+  .medicine-header .medicine-header-quick-order{justify-content:space-between;gap:12px;width:100%}
+  .medicine-header .medicine-header-welcome{font-size:11px}.medicine-header .medicine-header-order-button{padding-inline:16px;font-size:12px}
+  .medicine-header .medicine-header-categories{width:calc(100% - 24px);height:40px}
+  .medicine-header .medicine-header-category-strip{height:40px;overflow-x:auto;justify-content:flex-start;gap:20px}
+  .medicine-header .medicine-header-category{min-height:40px;font-size:12px;padding:0}
+}

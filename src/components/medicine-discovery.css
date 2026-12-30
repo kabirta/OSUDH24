@@ -1,0 +1,81 @@
+.medicine-discovery{background:#fff;color:var(--ink);padding:0 0 28px;font-family:'Poppins',Arial,sans-serif}
+.medicine-discovery *{box-sizing:border-box}
+.medicine-discovery-container{width:90%;margin:0 auto;padding:0}
+.medicine-discovery-top{display:grid;grid-template-columns:2fr 1fr;grid-template-rows:200px 56px;gap:0;width:100%;min-width:0}
+.medicine-banner{grid-column:1;grid-row:1;min-width:0;height:200px;background:#dfeafa;padding:0;overflow:hidden}
+.medicine-banner-content{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(160px,.75fr);align-items:center;gap:24px;height:100%;padding:16px 4vw 16px 5vw}
+.medicine-banner-copy{min-width:0}
+.medicine-banner h2{font-size:30px;line-height:1.2;letter-spacing:-.02em;font-weight:600;color:var(--navy);margin:0}
+.medicine-banner h2 span{color:var(--blue)}
+.medicine-banner p{color:var(--ink);font-size:14px;line-height:1.5;margin:10px 0 12px}
+.medicine-discovery-primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:10px 20px;border:0;border-radius:3px;background:var(--blue);color:#fff;font-family:inherit;font-size:13px;font-weight:500;line-height:1.4;transition:background-color 150ms}
+.medicine-discovery-primary:hover{background:var(--blue-dark)}
+.medicine-banner-visual{width:100%;height:176px;display:flex;align-items:center;justify-content:center;overflow:hidden;color:var(--blue)}
+.medicine-banner-visual>div{width:100%;height:100%;background:transparent!important}
+.medicine-banner-visual img{width:100%;height:100%;max-height:176px;object-fit:contain;padding:0;mix-blend-mode:multiply}
+.medicine-banner-visual>svg{width:108px;height:108px;stroke-width:1.2}
+.medicine-banner-offer{background:#f9ddc4}
+.medicine-banner-offer h2 span{color:var(--orange-dark)}
+.medicine-banner-location{background:#e7eff9}
+.medicine-coupon-visual{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px;color:var(--orange-dark);max-width:180px;max-height:150px}
+.medicine-coupon-visual strong{font-family:inherit;font-size:64px;line-height:1;font-weight:600}
+.medicine-coupon-visual span{font-size:15px;letter-spacing:.04em;color:var(--ink)}
+.medicine-prescription-quick{grid-column:2;grid-row:1;height:200px;min-width:0;display:grid;align-content:center;justify-items:start;gap:10px;padding:18px 28px;background:var(--orange-soft);border:0;border-radius:0}
+.medicine-prescription-quick h2{font-family:inherit;font-size:19px;font-weight:600;line-height:1.35;letter-spacing:0;margin:0;color:var(--navy)}
+.medicine-prescription-quick p{font-size:12px;line-height:1.5;color:var(--muted);margin:6px 0 0}
+.medicine-prescription-quick .medicine-discovery-primary{min-height:40px;background:var(--orange);color:var(--ink)}
+.medicine-prescription-quick .medicine-discovery-primary:hover{background:var(--orange-hover)}
+.medicine-upload-short{display:none}
+.medicine-quick-links{display:flex;align-items:center;gap:24px;min-width:0}
+.medicine-quick-links button{min-height:28px;color:var(--blue);font-size:11px;font-weight:500;line-height:1.4;text-align:left;white-space:nowrap}
+.medicine-quick-links button:hover{text-decoration:underline;text-underline-offset:3px}
+.medicine-banner-navigation{grid-column:1;grid-row:2;display:flex;justify-content:center;align-items:center;gap:10px;height:56px;min-width:0;background:#fff}
+.medicine-banner-dots{display:flex;align-items:center;gap:0}
+.medicine-banner-dots button{width:22px;min-height:36px;padding:0;display:grid;place-items:center}
+.medicine-banner-dots button span{width:7px;height:7px;background:#b6b6b6;border-radius:50%;transition:background-color 150ms}
+.medicine-banner-dots button[aria-pressed=true]{width:32px}
+.medicine-banner-dots button[aria-pressed=true] span{width:28px;border-radius:4px;background:#333}
+.medicine-rail-controls{display:flex;align-items:center;gap:8px}
+.medicine-rail-controls button{width:32px;min-height:32px;border:1px solid #ececec;border-radius:50%;display:grid;place-items:center;color:#4b4b4b;background:#fff;transition:background-color 150ms,border-color 150ms}
+.medicine-rail-controls button:hover:not(:disabled){background:var(--blue-soft);border-color:var(--blue-mid);color:var(--blue)}
+.medicine-rail-controls button:disabled{opacity:.35;cursor:default}
+.medicine-banner-arrows{gap:6px}
+.medicine-banner-arrows button{width:26px;min-height:26px;background:#efefef;border:0}
+.medicine-platform-heading{height:86px;display:flex;align-items:center;justify-content:center;width:100%;padding:12px 20px;border-top:1px solid #f1f1f1;border-bottom:1px solid #f3e5de;text-align:center}
+.medicine-platform-heading h1{font-family:inherit;font-size:20px;font-weight:600;letter-spacing:0;line-height:1.4;color:#212121;margin:0}
+.medicine-welcome-offer{display:grid;grid-template-columns:160px minmax(0,1fr) auto;gap:16px;align-items:center;height:122px;margin:24px 0 32px;padding:0 40px 0 16px;background:#f7d2af}
+.medicine-offer-picture{height:122px;display:flex;align-items:center;justify-content:center;overflow:hidden;color:var(--orange-dark)}
+.medicine-offer-picture>div{width:100%;height:100%;background:transparent!important}
+.medicine-offer-picture img{width:100%;height:100%;object-fit:contain;padding:8px;mix-blend-mode:multiply}
+.medicine-offer-copy{min-width:0}
+.medicine-offer-copy h2{font-family:inherit;font-size:20px;font-weight:600;letter-spacing:0;line-height:1.4;color:#212121;margin:0}
+.medicine-offer-copy p{font-size:18px;color:#212121;line-height:1.4;margin:4px 0 0}
+.medicine-offer-button{min-width:180px;background:var(--blue-deep);font-size:15px;font-weight:600}
+.medicine-discovery-section{margin-top:28px;min-width:0}
+.medicine-welcome-offer+.medicine-discovery-section{margin-top:0}
+.medicine-discovery-heading{position:relative;display:flex;align-items:center;justify-content:space-between;gap:16px;height:56px;margin:0 0 16px}
+.medicine-discovery-heading:after{position:absolute;content:'';height:1px;width:220px;max-width:75%;bottom:8px;left:0;background:linear-gradient(90deg,var(--orange),#f4ddd0 72%,transparent)}
+.medicine-discovery-heading h2{font-family:inherit;font-size:20px;line-height:1.4;font-weight:600;letter-spacing:0;color:#212121;margin:0}
+.medicine-discovery-rail{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;padding:0;margin:0;overscroll-behavior-x:contain}
+.medicine-discovery-rail::-webkit-scrollbar{display:none}
+.medicine-discovery-rail:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.medicine-discovery-rail>div{scroll-snap-align:start;flex-shrink:0;min-width:0}
+.medicine-category-item,.medicine-concern-item,.medicine-brand-item{flex:0 0 calc((100% - 112px)/8);min-width:148px!important}
+.medicine-category-item button,.medicine-concern-item button{width:100%;height:187px;display:flex;align-items:center;flex-direction:column;gap:12px;padding:12px 8px 14px;text-align:center;font-family:inherit;font-size:12px;line-height:1.5;font-weight:400;color:#212121;border:1px solid #efefef;border-radius:6px;background:#fff;transition:border-color 150ms}
+.medicine-category-item button:hover,.medicine-concern-item button:hover{border-color:var(--blue-mid);color:var(--blue)}
+.medicine-category-item button:focus-visible,.medicine-concern-item button:focus-visible,.medicine-brand-item button:focus-visible{outline-offset:-2px}
+.medicine-category-picture{display:flex;align-items:center;justify-content:center;flex-shrink:0;width:120px;height:120px;border-radius:12px;overflow:hidden;background:#ffede3;color:var(--blue)}
+.medicine-category-picture>div{width:100%;height:100%;background:transparent!important}
+.medicine-category-picture svg{width:48px;height:48px;stroke-width:1.2}
+.medicine-category-picture img{width:100%;height:100%;padding:8px;object-fit:contain;mix-blend-mode:multiply}
+.medicine-concern-item .medicine-category-picture{background:#eaf1fb}
+.medicine-brand-item button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;height:150px;width:100%;border:1px solid #efefef;border-radius:6px;background:#fff;padding:10px 8px;text-align:center;font-family:inherit;transition:border-color 150ms}
+.medicine-brand-picture{display:flex;align-items:center;justify-content:center;flex-shrink:0;width:88px;height:88px;overflow:hidden;color:var(--blue)}
+.medicine-brand-picture>div{width:100%;height:100%;background:transparent!important}
+.medicine-brand-picture img{width:100%;height:100%;object-fit:contain;padding:0;mix-blend-mode:multiply}
+.medicine-brand-item strong{font-size:12px;font-weight:400;color:#212121;line-height:1.4;overflow-wrap:anywhere}
+.medicine-brand-item button:hover{border-color:var(--blue-mid)}
+@media(max-width:1023px){.medicine-banner-content{grid-template-columns:minmax(0,1fr) 130px;gap:16px;padding-left:5vw;padding-right:20px}.medicine-banner h2{font-size:25px}.medicine-banner p{font-size:12px}.medicine-banner-visual{height:156px}.medicine-banner-visual img{max-height:156px}.medicine-prescription-quick{padding:16px 20px;gap:10px}.medicine-prescription-quick h2{font-size:17px}.medicine-prescription-quick .medicine-discovery-primary{font-size:12px;padding:10px 14px}.medicine-quick-links{gap:18px}.medicine-welcome-offer{grid-template-columns:130px minmax(0,1fr) auto;padding-right:24px;gap:12px}.medicine-offer-copy h2{font-size:18px}.medicine-offer-copy p{font-size:15px}.medicine-offer-button{min-width:136px;font-size:13px}.medicine-category-item,.medicine-concern-item,.medicine-brand-item{flex-basis:148px}}
+@media(max-width:767px){.medicine-discovery{padding-bottom:20px}.medicine-discovery-container{width:auto;margin:0 16px}.medicine-discovery-top{grid-template-columns:1fr;grid-template-rows:200px 48px auto}.medicine-banner{grid-column:1;grid-row:1}.medicine-banner-content{grid-template-columns:minmax(0,1fr) 112px;gap:12px;padding:16px}.medicine-banner h2{font-size:26px}.medicine-banner p{font-size:11px;line-height:1.5;margin:8px 0 12px}.medicine-banner-visual{height:156px}.medicine-banner-visual img{max-height:156px}.medicine-banner-visual>svg{width:88px;height:88px}.medicine-coupon-visual strong{font-size:48px}.medicine-coupon-visual span{font-size:10px}.medicine-discovery-primary{font-size:12px;min-height:36px;padding:9px 14px}.medicine-banner-navigation{grid-column:1;grid-row:2;height:48px}.medicine-prescription-quick{grid-column:1;grid-row:3;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-content:center;align-items:center;gap:4px 12px;height:auto;min-height:104px;padding:12px 16px}.medicine-prescription-copy{grid-column:1;grid-row:1}.medicine-prescription-quick h2{font-size:16px}.medicine-prescription-quick p{font-size:10px;margin:4px 0 0}.medicine-prescription-quick>.medicine-discovery-primary{grid-column:2;grid-row:1/3;min-height:40px;padding:10px 14px}.medicine-upload-wide{display:none}.medicine-upload-short{display:inline}.medicine-quick-links{grid-column:1;grid-row:2;gap:20px}.medicine-quick-links button{font-size:10px;min-height:24px}.medicine-platform-heading{height:auto;min-height:76px;padding:16px}.medicine-platform-heading h1{font-size:16px;line-height:1.5}.medicine-welcome-offer{grid-template-columns:72px minmax(0,1fr);grid-template-rows:auto auto;height:auto;min-height:122px;margin:20px 0 20px;padding:12px;gap:6px 12px}.medicine-offer-picture{grid-column:1;grid-row:1/3;height:98px}.medicine-offer-picture img{padding:0}.medicine-offer-copy{grid-column:2;grid-row:1}.medicine-offer-copy h2{font-size:15px;line-height:1.5}.medicine-offer-copy p{font-size:11px;line-height:1.5;margin:2px 0 0}.medicine-offer-button{grid-column:2;grid-row:2;justify-self:start;min-width:110px;min-height:34px;font-size:12px;padding:8px 12px}.medicine-discovery-section{margin-top:20px}.medicine-discovery-heading{height:48px;margin-bottom:12px;gap:12px}.medicine-discovery-heading h2{font-size:18px}.medicine-discovery-heading:after{width:180px;bottom:4px}.medicine-rail-controls{gap:6px}.medicine-rail-controls button{width:30px;min-height:30px}.medicine-banner-arrows button{width:26px;min-height:26px}.medicine-discovery-rail{gap:12px}.medicine-category-item,.medicine-concern-item,.medicine-brand-item{flex-basis:132px;min-width:132px!important}.medicine-category-item button,.medicine-concern-item button{height:172px;gap:12px;padding:10px 8px 14px;font-size:11px}.medicine-category-picture{width:104px;height:104px;border-radius:10px}.medicine-category-picture svg{width:42px;height:42px}.medicine-brand-item button{height:138px;padding:10px 8px}.medicine-brand-picture{width:80px;height:80px}}
+@media(max-width:360px){.medicine-banner-content{grid-template-columns:minmax(0,1fr) 88px;gap:8px}.medicine-banner h2{font-size:23px}.medicine-prescription-quick h2{font-size:15px}.medicine-prescription-quick p{max-width:180px}.medicine-quick-links{gap:12px}}
+@media(prefers-reduced-motion:reduce){.medicine-discovery *{scroll-behavior:auto;transition:none}}

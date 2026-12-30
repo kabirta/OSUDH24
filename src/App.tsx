@@ -3,31 +3,28 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowUpRight,
   Check,
-  ChevronDown,
-  MapPin,
-  Minus,
   Plus,
   Search,
-  ShoppingBag,
   Upload,
-  UserRound,
   X,
 } from 'lucide-react';
 import { AuthPanel } from '@/components/auth';
 import { Commerce } from '@/components/commerce';
 import { Doctors } from '@/components/doctors';
 import { LocationPicker } from '@/components/location-picker';
-import { ProductVisual } from '@/components/product-visual';
 import { ProductDetails } from '@/components/product-details';
+import { MedicineDiscovery } from '@/components/medicine-discovery';
+import { MedicineHeader } from '@/components/medicine-header';
+import { MedicineFilters, type MedicineSort } from '@/components/medicine-filters';
+import { MedicineProductCard, MedicineProductShelf } from '@/components/medicine-product-card';
 import { BrandDirectory, SearchFeedback, SearchPagination } from '@/components/catalog-search';
 import { useBrands, useCatalogSearch } from '@/lib/use-catalog-search';
 import { useBackend } from '@/lib/use-backend';
 import type {Product} from '@/lib/types';
 import {money, productPricing} from '@/lib/product-display';
 import './storefront.css';
-
-const FALLBACK_HERO_PHOTO =
-  'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=1200&q=85';
+import './medicine-shopping.css';
+import './medicine-reference.css';
 
 const CATEGORIES = [
   {
@@ -60,6 +57,23 @@ const CATEGORIES = [
   },
 ] as const;
 
+const CATEGORY_IMAGES: Record<string, string> = {
+  'Medicines': '/medicine-categories/medicines.avif',
+  'Health & wellness': '/medicine-categories/health-wellness.avif',
+  'Vitamins & supplements': '/medicine-categories/vitamins.avif',
+  'Diabetes care': '/medicine-categories/diabetes.avif',
+  'Skin & personal care': '/medicine-categories/skin-care.avif',
+  'Mother & baby': '/medicine-categories/mother-baby.avif',
+  'Health devices': '/medicine-categories/health-devices.avif',
+  'Stomach care': '/medicine-categories/stomach-care.avif',
+  'Cold & cough': '/medicine-categories/cold-cough.avif',
+  'Vitamins': '/medicine-categories/vitamins.avif',
+  'Skin care': '/medicine-categories/skin-care.avif',
+  'Blood pressure': '/medicine-categories/health-devices.avif',
+  'First aid': '/medicine-categories/first-aid.avif',
+  'Baby care': '/medicine-categories/mother-baby.avif',
+};
+
 const FAQS = [
   [
     'How do I upload a prescription?',
@@ -81,17 +95,28 @@ const FAQS = [
 
 function App() {
   const { state, actions, loading, busy, error } = useBackend();
-  const { products, doctors, profile, cart } = state;
+  const { products, profile, cart } = state;
   const reduced = useReducedMotion();
 
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('All');
   const [brand, setBrand] = useState('');
   const [brandQuery, setBrandQuery] = useState('');
+  const [sort, setSort] = useState<MedicineSort>('relevance');
+  const [minPrice, setMinPrice] = useState<number>();
+  const [maxPrice, setMaxPrice] = useState<number>();
+  const [availability, setAvailability] = useState<'all' | 'orderable'>('all');
+  const [recentlyViewed, setRecentlyViewed] = useState<Product[]>([]);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [brandBrowseRequest, setBrandBrowseRequest] = useState(0);
+  const [catalogScrollRequest, setCatalogScrollRequest] = useState(0);
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [homeScrollRequest, setHomeScrollRequest] = useState(0);
+  const [orderBarDismissed, setOrderBarDismissed] = useState(false);
   const catalogVersion = state.catalogVersion ?? JSON.stringify(products);
-  const catalogSearch = useCatalogSearch({ query, category: filter, brand, version: catalogVersion });
+  const catalogSearch = useCatalogSearch({ query, category: filter, brand, sort, minPrice, maxPrice, availability, version: catalogVersion });
   const brandDirectory = useBrands(catalogVersion, brandQuery);
-  const {key: brandDirectoryKey, ...brandDirectoryState} = brandDirectory;
+  const brandDirectoryState = {brands: brandDirectory.brands, total: brandDirectory.total, loading: brandDirectory.loading, error: brandDirectory.error, hasMore: brandDirectory.hasMore};
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const closeProduct = useCallback(() => setSelectedProduct(null), []);
   const [panel, setPanel] = useState<string | null>(null);
@@ -113,6 +138,7 @@ function App() {
 
   useEffect(() => {
     setFile(null);
+    setRecentlyViewed([]);
     if (fileInput.current) fileInput.current.value = '';
   }, [state.auth.user?.id]);
 
@@ -121,6 +147,25 @@ function App() {
     const id = setTimeout(() => setNotice(''), 5500);
     return () => clearTimeout(id);
   }, [notice]);
+
+  useEffect(() => {
+    if (!brandBrowseRequest) return;
+    const directory = document.getElementById('brand-directory');
+    if (directory instanceof HTMLDetailsElement) directory.open = true;
+    document.getElementById('brands')?.scrollIntoView({behavior: reduced ? 'instant' : 'smooth', block: 'start'});
+  }, [brandBrowseRequest, reduced]);
+
+  useEffect(() => {
+    if (!catalogScrollRequest) return;
+    document.getElementById('medicine-catalog-heading')?.focus({preventScroll: true});
+    window.scrollTo({top: 0, behavior: reduced ? 'instant' : 'smooth'});
+  }, [catalogScrollRequest, reduced]);
+
+  useEffect(() => {
+    if (!homeScrollRequest) return;
+    document.getElementById('medicine-home-heading')?.focus({preventScroll: true});
+    window.scrollTo({top: 0, behavior: reduced ? 'instant' : 'smooth'});
+  }, [homeScrollRequest, reduced]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -150,15 +195,54 @@ function App() {
     void perform(() => actions.changeCart(id, delta));
   };
 
+  const showCatalog = () => {
+    setCatalogOpen(true);
+    setCatalogScrollRequest(value => value + 1);
+  };
+
+  const updateQuery = (value: string) => {
+    if (value.trim()) {
+      setSort('relevance'); setMinPrice(undefined); setMaxPrice(undefined); setAvailability('all');
+      setCatalogOpen(true);
+    }
+    setQuery(value);
+  };
+
+  const clearFilters = () => {
+    setQuery(''); setFilter('All'); setBrand(''); setBrandQuery('');
+    setSort('relevance'); setMinPrice(undefined); setMaxPrice(undefined); setAvailability('all');
+  };
+
+  const goHome = () => {
+    if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+    clearFilters(); setCatalogOpen(false); setHomeScrollRequest(value => value + 1);
+  };
+
   const browse = (category = 'All') => {
-    setFilter(category);
-    document.getElementById('essentials')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    clearFilters(); setFilter(category); showCatalog();
+  };
+
+  const findMedicines = (value: string) => {
+    clearFilters(); updateQuery(value); showCatalog();
+  };
+
+  const selectBrand = (value: string) => {
+    setBrand(value); showCatalog();
+  };
+
+  const discoverBrand = (value: string) => {
+    clearFilters(); setBrand(value); showCatalog();
+  };
+
+  const openProduct = (product: Product) => {
+    setSelectedProduct(product);
+    setRecentlyViewed(previous => [product, ...previous.filter(item => item.id !== product.id)].slice(0, 6));
   };
 
   const browseBrands = () => {
-    const directory = document.getElementById('brand-directory');
-    if (directory instanceof HTMLDetailsElement) directory.open = true;
-    document.getElementById('brands')?.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'start' });
+    setCatalogOpen(true);
+    setFiltersOpen(true);
+    setBrandBrowseRequest(value => value + 1);
   };
 
   const openLocationModal = () => {
@@ -178,203 +262,34 @@ function App() {
       setPanel('cart');
       setNotice('WELCOME10 applied in your cart (10% demo savings).');
     } else {
+      setPanel(null);
       setNotice('Code WELCOME10 ready. Add any item to your cart for 10% off.');
       browse('All');
     }
   };
 
   const visibleProducts = catalogSearch.result?.products || [];
+  const filterCount = Number(filter !== 'All') + Number(!!brand) + Number(minPrice !== undefined || maxPrice !== undefined) + Number(availability !== 'all');
+  const savingsProducts = products.filter(product => productPricing(product).savings > 0).slice(0, 8);
+  const medicineProducts = products.filter(product => product.type === 'Medicines').slice(8, 16);
+  const wellnessProducts = products.filter(product => product.type !== 'Medicines').slice(0, 8);
+  const cartProducts = products.filter(product => cart[product.id] > 0);
+  const cartPricingKnown = cartProducts.reduce((sum, product) => sum + cart[product.id], 0) === count && cartProducts.every(product => product.price !== null);
+  const cartSubtotal = cartProducts.reduce((sum, product) => sum + Math.round((product.price || 0) * 100) * cart[product.id], 0) / 100;
+  const landing = !catalogOpen;
+  const CatalogTitle = landing ? 'h2' : 'h1';
 
   return (
     <div className="storefront min-h-screen flex flex-col bg-white text-[#122038]">
-      {/* 1. Slim Value-First Top Announcement Bar */}
-      <div className="store-announcement">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-[13px] font-medium">
-          <div className="flex items-center gap-2">
-            <span>
-              West Bengal <span className="store-announcement-demo">Demo checkout</span>
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={handleBannerCoupon}
-            className="store-offer-link"
-          >
-            <span>WELCOME10: 10% off</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 2. Compact Sticky Header + Persistent Mobile Search */}
-      <header className="store-header sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="h-[70px] flex items-center gap-3 lg:gap-5">
-            {/* Brand Logo */}
-            <a href="#top" aria-label="Osudh24 home" className="shrink-0 flex items-center">
-              <img
-                src="/osudh24-logo.png"
-                alt="Osudh24"
-                className="h-11 sm:h-12 w-auto object-contain"
-              />
-            </a>
-
-            {/* West Bengal Delivery PIN Pill */}
-            <button
-              type="button"
-              onClick={openLocationModal}
-              className="store-location shrink-0 flex items-center gap-2 text-left"
-            >
-              <MapPin size={18} className="text-[#1e40af] shrink-0" />
-              <span className="leading-tight">
-                <small className="block text-[11px] font-medium text-slate-500">Deliver to</small>
-                <b className="block text-xs sm:text-[13px] font-semibold text-[#122038] max-w-[110px] sm:max-w-none truncate">
-                  {locationLabel}
-                </b>
-              </span>
-              <ChevronDown size={14} className="text-slate-400 shrink-0" />
-            </button>
-
-            {/* Wide Desktop Search Bar */}
-            <form
-              onSubmit={e => {
-                e.preventDefault();
-                browse(filter);
-              }}
-              className="store-search hidden md:flex flex-1 items-center gap-3 px-3.5 h-11"
-            >
-              <label htmlFor="desktop-product-search" className="store-search-label">Search</label>
-              <input
-                id="desktop-product-search"
-                aria-label="Search medicines and wellness products"
-                placeholder="Medicines, brands or compositions"
-                maxLength={120}
-                value={query}
-                onChange={e => setQuery(e.target.value)}
-                className="w-full bg-transparent text-sm text-[#122038] placeholder:text-slate-400 focus:outline-none"
-              />
-              {query && (
-                <button
-                  type="button"
-                  aria-label="Clear search"
-                  onClick={() => setQuery('')}
-                  className="text-slate-400 hover:text-slate-700 p-1"
-                >
-                  <X size={15} />
-                </button>
-              )}
-            </form>
-
-            {/* Right Actions */}
-            <div className="ml-auto flex items-center gap-2 sm:gap-3 shrink-0">
-              <button
-                type="button"
-                aria-label="Open profile"
-                onClick={() => setPanel('account')}
-                className="inline-flex items-center gap-2 rounded-lg hover:bg-slate-100 text-slate-700 px-2.5 sm:px-3 h-10 text-[13px] font-semibold transition"
-              >
-                <UserRound size={19} className="text-slate-600" />
-                <span className="hidden sm:inline">
-                  {state.auth.user
-                    ? (profile.name || state.auth.user.name || 'Account').split(' ')[0]
-                    : 'Sign in'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPanel('cart')}
-                className="store-cart inline-flex items-center gap-2 h-10 text-[13px] font-semibold"
-                aria-label={`Open cart, ${count} ${count === 1 ? 'item' : 'items'}`}
-              >
-                <ShoppingBag size={18} />
-                <span className="hidden sm:inline">Cart</span>
-                <span className="store-cart-count">
-                  {count}
-                </span>
-              </button>
-            </div>
-          </div>
-
-          {/* Persistent Mobile Search Bar (fixes disappearing search below 800px) */}
-          <form
-            onSubmit={e => {
-              e.preventDefault();
-              browse(filter);
-            }}
-            className="md:hidden pb-3"
-          >
-            <div className="store-search flex items-center gap-3 px-3.5 h-11">
-              <label htmlFor="mobile-product-search" className="store-search-label">Search</label>
-              <input
-                id="mobile-product-search"
-                aria-label="Search medicines and wellness essentials"
-                placeholder="Medicines, brands or compositions"
-                maxLength={120}
-                value={query}
-                onChange={e => setQuery(e.target.value)}
-                className="w-full bg-transparent text-sm text-[#122038] placeholder:text-slate-400 focus:outline-none"
-              />
-              {query && (
-                <button
-                  type="button"
-                  aria-label="Clear search"
-                  onClick={() => setQuery('')}
-                  className="text-slate-400 hover:text-slate-700 p-1"
-                >
-                  <X size={15} />
-                </button>
-              )}
-            </div>
-          </form>
-
-          {/* Clean Sub-Navigation Bar */}
-          <nav
-            aria-label="Primary categories"
-            className="border-t border-slate-100 h-11 flex items-center gap-5 sm:gap-7 overflow-x-auto no-scrollbar text-[13px] font-semibold text-slate-600"
-          >
-            <button
-              type="button"
-              onClick={() => browse('All')}
-              className={`h-full inline-flex items-center whitespace-nowrap border-b-2 transition ${
-                filter === 'All'
-                  ? 'border-[#1e40af] text-[#1e40af] font-semibold'
-                  : 'border-transparent hover:text-[#1e40af]'
-              }`}
-            >
-              Medicines
-            </button>
-            <button type="button" onClick={browseBrands} className="h-full inline-flex items-center whitespace-nowrap hover:text-[#1e40af]">Brands</button>
-            <button
-              type="button"
-              onClick={() =>
-                document.getElementById('doctors')?.scrollIntoView({ behavior: 'smooth' })
-              }
-              className="h-full inline-flex items-center whitespace-nowrap border-b-2 border-transparent hover:text-[#1e40af] transition"
-            >
-              Doctors
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                document.getElementById('about')?.scrollIntoView({ behavior: 'smooth' })
-              }
-              className="h-full hidden sm:inline-flex items-center whitespace-nowrap border-b-2 border-transparent hover:text-[#1e40af] transition"
-            >
-              About
-            </button>
-            <button
-              type="button"
-              onClick={() => setPanel('prescription')}
-              className="ml-auto inline-flex items-center rounded-lg border border-[#d3e2f7] text-[#1e40af] px-3 py-2 text-xs font-semibold whitespace-nowrap transition-colors"
-            >
-              <span>Upload Rx</span>
-            </button>
-          </nav>
-        </div>
-      </header>
+      <MedicineHeader categories={CATEGORIES} query={query} result={catalogSearch.result} loading={catalogSearch.loading} error={catalogSearch.error}
+        locationLabel={locationLabel} cartCount={count} accountLabel={state.auth.user ? (profile.name || state.auth.user.name || 'Account').split(' ')[0] : 'Login | Signup'}
+        onQuery={updateQuery} onSearchSubmit={showCatalog} onOpenProduct={openProduct} onHome={goHome} onBrowse={browse}
+        onBrowseBrands={browseBrands} onOffers={() => setPanel('offers')} onOrders={() => setPanel('account')}
+        onPrescription={() => setPanel('prescription')} onAccount={() => setPanel('account')} onLocation={openLocationModal}
+        onHelp={() => setPanel('help')} onDoctors={() => openDoctorBooking(null, '')} onCart={() => setPanel('cart')} />
 
       <main id="top" className="flex-1">
-        {(loading || error) && (
+        {((loading && !landing) || error) && (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
             <div className="connection-status" role={error ? 'alert' : 'status'}>
               <span>{loading ? 'Loading your Osudh24 store…' : error}</span>
@@ -393,178 +308,56 @@ function App() {
           </div>
         )}
 
-        <section className="store-hero">
+        {landing && <>
+          <MedicineDiscovery products={products} categories={CATEGORIES} categoryImages={CATEGORY_IMAGES} brands={brandDirectoryState.brands}
+            onBrowse={browse} onSearch={findMedicines} onBrand={discoverBrand} onPrescription={() => setPanel('prescription')}
+            onOffer={handleBannerCoupon} onOrders={() => setPanel('account')} onLocation={openLocationModal} />
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="store-hero-layout grid grid-cols-1 lg:grid-cols-12">
-              {/* Left Copy Column */}
-              <div className="lg:col-span-6">
-                <h1>
-                  Medicines &amp;<br />
-                  <span>everyday care.</span>
-                </h1>
-
-                <p className="store-hero-copy">
-                  Search by name, brand or composition.
-                </p>
-
-                {/* Primary Hero CTAs */}
-                <div className="store-hero-actions">
-                  <button
-                    type="button"
-                    onClick={() => browse('All')}
-                    className="store-button store-button-primary"
-                  >
-                    <span>Shop medicines</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPanel('prescription')}
-                    className="store-button store-button-secondary"
-                  >
-                    <span>Upload prescription</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Right Modern Hero Visual Frame */}
-              <div className="lg:col-span-6">
-                <div className="store-hero-photo">
-                  <img
-                    src={FALLBACK_HERO_PHOTO}
-                    alt="Healthcare professional in an illustrative stock photo"
-                    width="640"
-                    height="400"
-                    fetchPriority="high"
-                  />
-                </div>
-              </div>
-            </div>
-
+            <MedicineProductShelf title="Featured products" products={savingsProducts} cart={cart} busy={busy} onOpen={openProduct} onAdd={add} onBrand={discoverBrand} onBrowse={() => browse('All')} />
+            <MedicineProductShelf title="Medicines" products={medicineProducts} cart={cart} busy={busy} onOpen={openProduct} onAdd={add} onBrand={discoverBrand} onBrowse={() => browse('Medicines')} />
+            <MedicineProductShelf title="Health & wellness" products={wellnessProducts} cart={cart} busy={busy} onOpen={openProduct} onAdd={add} onBrand={discoverBrand} onBrowse={() => browse('All')} />
           </div>
-        </section>
+        </>}
 
         {/* 6. Popular Medicines & Wellness Grid */}
-        <section
+        {!landing && <section
           id="essentials"
           className="store-catalog scroll-mt-36"
         >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="store-catalog-heading">
-              <h2>Browse products</h2>
-            </div>
-
-            {/* Category Filter Pills */}
-            <div className="store-filters no-scrollbar" aria-label="Filter products by category">
-              {[{name: 'All', short: 'All'}, ...CATEGORIES].map(category => {
-                const selected = filter === category.name;
-                return (
-                  <button
-                    key={category.name}
-                    type="button"
-                    onClick={() => setFilter(category.name)}
-                    className="store-filter"
-                    aria-pressed={selected}
-                  >
-                    {category.short}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div id="brands" className="store-brand-directory scroll-mt-44">
-              <BrandDirectory key={brandDirectoryKey} {...brandDirectoryState} query={brandQuery} onQuery={setBrandQuery} selected={brand} onSelect={setBrand} onRetry={brandDirectory.retry} onLoadMore={brandDirectory.loadMore} />
-            </div>
-            <SearchFeedback query={query} result={query.trim() ? catalogSearch.result : null} loading={catalogSearch.loading} error={catalogSearch.error} onRetry={catalogSearch.retry} onSuggestion={setQuery} />
-            {query.trim() && (
-              <div className="mb-5 flex items-center gap-3 text-sm text-slate-600">
-                <button
-                  type="button"
-                  onClick={() => setQuery('')}
-                  className="text-[#1e40af] font-semibold hover:underline"
-                >
-                  Clear search ×
-                </button>
-              </div>
-            )}
+            <nav className="medicine-breadcrumb" aria-label="Breadcrumb"><a href="#top" onClick={event => { event.preventDefault(); goHome(); }}>Home</a><span>/</span><span>Medicines</span>{filter !== 'All' && filter !== 'Medicines' && <><span>/</span><span>{filter}</span></>}</nav>
+            <div className="medicine-catalog-layout">
+              <MedicineFilters categories={CATEGORIES} category={filter} onCategory={setFilter}
+                minPrice={minPrice} maxPrice={maxPrice} onPrice={(minimum, maximum) => {setMinPrice(minimum); setMaxPrice(maximum);}}
+                availability={availability} onAvailability={setAvailability} searching={!!query.trim()} onClearSearch={() => updateQuery('')}
+                activeCount={filterCount} onReset={clearFilters} open={filtersOpen} onOpenChange={setFiltersOpen}
+                brands={<div id="brands" className="store-brand-directory scroll-mt-44">
+                  <BrandDirectory {...brandDirectoryState} query={brandQuery} onQuery={setBrandQuery} selected={brand} onSelect={selectBrand} onRetry={brandDirectory.retry} onLoadMore={brandDirectory.loadMore} />
+                </div>} />
+              <div className="medicine-catalog-results">
+                <div className="medicine-results-toolbar">
+                  <div className="medicine-results-title"><CatalogTitle id="medicine-catalog-heading" tabIndex={-1}>{query.trim() ? 'Search results' : brand || (filter === 'All' ? 'All medicines & care' : filter)}</CatalogTitle>
+                    {catalogSearch.result && !catalogSearch.loading && <p>{catalogSearch.result.total.toLocaleString('en-IN')} products</p>}
+                  </div>
+                  <label className="medicine-sort">Sort by<select aria-label="Sort products" value={sort} disabled={!!query.trim()} onChange={event => setSort(event.target.value as MedicineSort)}>
+                    <option value="relevance">{query.trim() ? 'Relevance' : 'Catalog order'}</option><option value="price-asc">Price: low to high</option><option value="price-desc">Price: high to low</option><option value="discount-desc">Highest discount</option><option value="name-asc">Name: A to Z</option>
+                  </select></label>
+                </div>
+                {query.trim() && <p className="medicine-search-sort-note"><button type="button" onClick={() => updateQuery('')}>Clear search</button> to change sorting.</p>}
+                {(query.trim() || filterCount > 0 || sort !== 'relevance') && <div className="medicine-active-filters" aria-label="Active filters">
+                  {query.trim() && <button type="button" onClick={() => updateQuery('')} aria-label="Clear search">{query}<X size={14} /></button>}
+                  {filter !== 'All' && <button type="button" onClick={() => setFilter('All')} aria-label="Clear category filter">{filter}<X size={14} /></button>}
+                  {brand && <button type="button" onClick={() => setBrand('')} aria-label="Remove selected brand">{brand}<X size={14} /></button>}
+                  {(minPrice !== undefined || maxPrice !== undefined) && <button type="button" onClick={() => {setMinPrice(undefined);setMaxPrice(undefined);}} aria-label="Clear price range">{minPrice === undefined ? `Up to ${money(maxPrice ?? 0)}` : maxPrice === undefined ? `${money(minPrice)} and above` : `${money(minPrice)} – ${money(maxPrice)}`}<X size={14} /></button>}
+                  {availability !== 'all' && <button type="button" onClick={() => setAvailability('all')}>Available to order<X size={14} /></button>}
+                  <button type="button" onClick={clearFilters}>Clear all</button>
+                </div>}
+                <SearchFeedback query={query} result={query.trim() ? catalogSearch.result : null} loading={catalogSearch.loading} error={catalogSearch.error} onRetry={catalogSearch.retry} onSuggestion={updateQuery} />
 
             {visibleProducts.length > 0 ? (
               <div className="store-product-grid" aria-busy={catalogSearch.loading}>
-                {visibleProducts.map(product => {
-                  const {discountPct, savings, mrpOnly, priceUnavailable} = productPricing(product);
-                  const qty = cart[product.id] || 0;
-
-                  return (
-                    <article
-                      key={product.id}
-                      className="store-product"
-                    >
-                      <div>
-                        <div className="store-product-photo">
-                          {discountPct > 0 && (
-                            <span className="store-discount">
-                              {discountPct}% OFF
-                            </span>
-                          )}
-                          <button type="button" className="w-full h-full block" aria-label={`View ${product.name} details and images`} onClick={() => setSelectedProduct(product)}><ProductVisual product={product} /></button>
-                        </div>
-
-                        <h3>
-                          <button type="button" className="store-product-title" onClick={() => setSelectedProduct(product)}>{product.name}</button>
-                        </h3>
-                        <p className="mt-1 text-[13px] text-slate-500">{product.size}</p>
-                        {product.brand && <button type="button" onClick={() => setBrand(product.brand || '')} className="store-product-brand mt-2 text-xs font-semibold text-[#1e40af] hover:underline">{product.brand}</button>}
-                        {query.trim() && !!product.composition?.length && <p className="store-product-composition">{product.composition.join(' + ')}</p>}
-                        {product.orderable === false && <p className="product-stock-pending">Stock unverified</p>}
-                      </div>
-
-                      <div className="store-product-footer">
-                        <div>
-                          <div className="flex items-baseline gap-1.5">
-                            <strong className="store-product-price">
-                              {mrpOnly && <span className="text-xs font-medium text-slate-500 mr-1">MRP</span>}{money(product.price)}
-                            </strong>
-                            {savings > 0 && (
-                              <del className="text-xs text-slate-400">
-                                {money(product.old)}
-                              </del>
-                            )}
-                          </div>
-                        </div>
-
-                        {qty > 0 ? (
-                          <div className="quantity">
-                            <button
-                              type="button"
-                              aria-label={`Remove one ${product.name}`}
-                              disabled={busy}
-                              onClick={() => add(product.id, -1)}
-                            >
-                              <Minus size={14} />
-                            </button>
-                            <b>{qty}</b>
-                            <button
-                              type="button"
-                              aria-label={`Add one ${product.name}`}
-                              disabled={busy || qty >= 99 || product.orderable === false || priceUnavailable}
-                              onClick={() => add(product.id, 1)}
-                            >
-                              <Plus size={14} />
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={busy || product.orderable === false || priceUnavailable}
-                            onClick={() => add(product.id, 1)}
-                            className="store-add"
-                          >
-                            <span>{product.orderable === false || priceUnavailable ? 'Unavailable' : 'Add'}</span>
-                          </button>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })}
+                {visibleProducts.map(product => <MedicineProductCard key={product.id} product={product} busy={busy} quantity={cart[product.id] || 0}
+                  onOpen={openProduct} onAdd={add} onBrand={selectBrand} showComposition={!!query.trim()} />)}
               </div>
             ) : loading || catalogSearch.loading ? (
               <div className="store-product-grid" aria-hidden="true">
@@ -602,11 +395,7 @@ function App() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setQuery('');
-                        setFilter('All');
-                        setBrand('');
-                      }}
+                      onClick={clearFilters}
                       className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[#122038] px-5 py-2.5 text-sm font-semibold transition"
                     >
                       View all essentials
@@ -616,87 +405,17 @@ function App() {
               )
             )}
             <SearchPagination loading={catalogSearch.loading} hasMore={catalogSearch.hasMore} onLoadMore={catalogSearch.loadMore} />
-          </div>
-        </section>
-
-        {/* Prescriptions and demo appointments */}
-        <section id="doctors" className="store-service-section">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-              {/* Left Deep Royal Blue Prescription Card */}
-              <div className="store-prescription lg:col-span-5">
-                <div className="relative">
-                  <h2>Your prescriptions</h2>
-                  <p>Save a JPG, PNG or PDF to your profile. Up to 10 MB.</p>
-                </div>
-
-                <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setPanel('prescription')}
-                    className="store-button store-button-secondary"
-                  >
-                    <span>Upload prescription</span>
-                  </button>
-                  <span className="text-xs text-blue-100">Demo preview</span>
-                </div>
-              </div>
-
-              {/* Right Doctors Consultation Card */}
-              <div className="store-doctors lg:col-span-7 flex flex-col justify-between">
-                <div>
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <h2 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#122038] mt-1">
-                        Demo appointments
-                      </h2>
-                      <p className="text-sm text-slate-600 mt-1">
-                        Sample doctors. No real consultations.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => openDoctorBooking(null, '')}
-                      className="inline-flex items-center gap-1 text-sm font-semibold text-[#1e40af] hover:underline shrink-0"
-                    >
-                      <span>All doctors</span>
-                    </button>
-                  </div>
-
-                  {/* Doctors Mini-Cards */}
-                  <div className="store-doctor-list mt-5 grid grid-cols-1 sm:grid-cols-2">
-                    {doctors.slice(0, 2).map(doc => (
-                      <article key={doc.id} className="store-doctor">
-                        <div className="flex items-center gap-3">
-                          <div className="store-doctor-avatar">{doc.initials}</div>
-                          <div className="min-w-0">
-                            <div className="text-xs font-medium text-[#5a6a84]">
-                              {doc.specialty}
-                            </div>
-                            <h3 className="store-doctor-name text-[15px] font-semibold text-[#122038]">
-                              {doc.name}
-                            </h3>
-                          </div>
-                        </div>
-                        <div className="mt-4 pt-3 border-t border-slate-200/70 flex items-center justify-between gap-2">
-                          <strong className="text-sm font-semibold text-[#122038]">₹{doc.fee}</strong>
-                          <button
-                            type="button"
-                            onClick={() => openDoctorBooking(doc.id)}
-                            className="store-doctor-book"
-                          >
-                            Book demo
-                          </button>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                </div>
               </div>
             </div>
           </div>
-        </section>
+        </section>}
 
+        {recentlyViewed.length > 0 && <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <MedicineProductShelf title="Viewed this visit" products={recentlyViewed} cart={cart} busy={busy} onOpen={openProduct} onAdd={add} onBrand={discoverBrand} onClear={() => setRecentlyViewed([])} />
+        </div>}
+
+        <details id="medicine-about-details" className="medicine-about-details">
+        <summary>About Osudh24</summary>
         {/* About and app news */}
         <section
           id="about"
@@ -785,6 +504,7 @@ function App() {
             </div>
           </div>
         </section>
+        </details>
       </main>
 
       {/* Footer */}
@@ -831,7 +551,7 @@ function App() {
                 </button>
               </div>
               <div>
-                <a href="#about" className="hover:text-white transition">
+                <a href="#about" onClick={() => {const details = document.getElementById('medicine-about-details'); if (details instanceof HTMLDetailsElement) details.open = true;}} className="hover:text-white transition">
                   About
                 </a>
               </div>
@@ -874,6 +594,13 @@ function App() {
           </div>
         </div>
       </footer>
+
+      {(count > 0 || !orderBarDismissed) && !panel && !selectedProduct && <div className="medicine-orderbar" aria-label={count > 0 ? 'Cart summary' : 'Order medicines'}>
+        <div className="medicine-orderbar-title"><Upload size={28} /><b>Order medicines</b><span>{count > 0 ? `${count} ${count === 1 ? 'item' : 'items'}${cartPricingKnown ? ` · ${money(cartSubtotal)}` : ''}` : 'Upload a prescription or browse your catalog'}</span></div>
+        <button type="button" className="medicine-orderbar-secondary" onClick={() => browse('All')}>Browse medicines</button>
+        <button type="button" className="medicine-orderbar-primary" onClick={() => setPanel(count > 0 ? 'cart' : 'prescription')}>{count > 0 ? 'View cart' : 'Upload prescription'}</button>
+        {count === 0 && <button type="button" className="medicine-orderbar-close" aria-label="Close ordering bar" onClick={() => setOrderBarDismissed(true)}><X size={21} /></button>}
+      </div>}
 
       {/* Modals & Right-Side Slide-Over Care Bag Drawer */}
       {selectedProduct && <ProductDetails key={selectedProduct.id} product={selectedProduct} busy={busy} onClose={closeProduct} onAdd={id => add(id)} />}
@@ -1084,6 +811,12 @@ function App() {
                   initialTime={selectedSlot}
                   onProfile={() => setPanel('account')}
                 />
+              ) : panel === 'offers' ? (
+                <>
+                  <h2>Offers</h2><p>Save 10% with your welcome code.</p>
+                  <div className="medicine-offer-code">WELCOME10</div>
+                  <button type="button" className="primary w-full" onClick={handleBannerCoupon}>Apply in cart</button>
+                </>
               ) : panel === 'privacy' ? (
                 <>
                   <h2>Privacy &amp; preview terms</h2>

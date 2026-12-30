@@ -127,6 +127,34 @@ test('public search routes stay session-free, validate HTTP input, and keep brow
   assert.equal(engine.ensures, 1);
 });
 
+test('public browse sorting and price filters are global and reject unsupported text-search combinations', async t => {
+  const engine = fakeEngine();
+  engine.failure = new Error('private provider failure');
+  const {request} = await fixture(t, engine);
+  const response = await request('/api/search?sort=price-desc&minPrice=200.25&maxPrice=1500&availability=orderable&limit=2');
+  assert.equal(response.status, 200);
+  assertPublic(response, [...searchKeys, 'sort', 'minPrice', 'maxPrice', 'availability']);
+  const expected = products.filter(item => item.price >= 200.25 && item.price <= 1500 && item.orderable !== false)
+    .sort((a, b) => b.price - a.price || a.id - b.id);
+  assert.equal(response.data.total, expected.length);
+  assert.deepEqual(response.data.products.map(item => item.id), expected.slice(0, 2).map(item => item.id));
+  assert.equal(response.data.engine, 'catalog');
+  const discounted = await request('/api/search?sort=discount-desc&limit=2');
+  assert.equal(discounted.status, 200);
+  assertPublic(discounted, [...searchKeys, 'sort']);
+  const byDiscount = [...products].sort((a, b) => {
+    const discount = item => Math.max(0, Math.round(item.old * 100) - Math.round(item.price * 100)) / Math.round(item.old * 100);
+    return discount(b) - discount(a) || a.id - b.id;
+  });
+  assert.deepEqual(discounted.data.products.map(item => item.id), byDiscount.slice(0, 2).map(item => item.id));
+  for (const parameters of ['q=vitamin&sort=price-asc', 'q=vitamin&sort=discount-desc', 'q=vitamin&availability=orderable', 'minPrice=100&maxPrice=50', 'sort=unknown', 'maxPrice=1.001']) {
+    const invalid = await request(`/api/search?${parameters}`);
+    assert.equal(invalid.status, 422, parameters);
+    assertPublic(invalid, ['error']);
+  }
+  assert.equal(engine.ensures, 0, 'browse controls and invalid combinations never call Elasticsearch');
+});
+
 test('admin metadata edits reach the index while public results use current catalog data and exclude archived products', async t => {
   const engine = fakeEngine();
   const {request, signInAdmin} = await fixture(t, engine);

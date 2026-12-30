@@ -19,5 +19,9 @@ export interface CatalogSearchInput {
   query: string;
   category: string;
   brand: string;
+  sort?: 'relevance' | 'price-asc' | 'price-desc' | 'name-asc' | 'discount-desc';
+  minPrice?: number;
+  maxPrice?: number;
+  availability?: 'all' | 'orderable';
   version?: string | number;
 }

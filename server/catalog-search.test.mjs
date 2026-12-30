@@ -92,6 +92,132 @@ test('empty searches and brand directories use active catalog data without Elast
   assert.equal(engine.batches.length, 0);
 });
 
+test('browse filters and sorting apply across the full catalog before pagination and retain decimal prices', async t => {
+  const {catalog, engine} = await fixture(t, [
+    product(1, {name: 'Zeta tablet', price: 10.01, old: 12, brand: 'Alpha'}),
+    product(2, {name: 'Alpha tablet', price: 2.5, old: 4, brand: 'Alpha'}),
+    product(3, {name: 'Beta tablet', price: 0.01, old: 1, brand: 'Alpha'}),
+    product(4, {name: 'No price', price: null, old: null, orderable: false, brand: 'Alpha'}),
+    product(5, {name: 'Unavailable tablet', price: 5, old: 8, orderable: false, brand: 'Alpha'}),
+    product(6, {name: 'Other category', price: 20.1, old: 30, brand: 'Beta', type: 'Health devices'}),
+    product(7, {name: 'Gamma tablet', price: 10.01, old: 12, brand: 'Alpha'}),
+    product(8, {name: 'Archived tablet', price: 1, old: 2, archived: true, brand: 'Alpha'}),
+  ]);
+  const first = await catalog.search({sort: 'price-asc', limit: 2});
+  assert.equal(first.total, 7);
+  assert.deepEqual(first.products.map(item => item.id), [3, 2]);
+  assert.equal(first.products[0].price, 0.01);
+  const second = await catalog.search({sort: 'price-asc', limit: 2, offset: 2});
+  assert.equal(second.total, 7);
+  assert.deepEqual(second.products.map(item => item.id), [5, 1]);
+  const last = await catalog.search({sort: 'price-asc', limit: 2, offset: 6});
+  assert.deepEqual(last.products.map(item => item.id), [4]);
+  assert.deepEqual((await catalog.search({sort: 'price-desc'})).products.map(item => item.id), [6, 1, 7, 5, 2, 3, 4]);
+  assert.deepEqual((await catalog.search({sort: 'name-asc', limit: 2})).products.map(item => item.id), [2, 3]);
+
+  const range = await catalog.search({category: 'Medicines', brand: 'alpha', minPrice: 2.5, maxPrice: 10.01, sort: 'price-desc', limit: 1, offset: 1});
+  assert.equal(range.total, 4, 'the total counts the complete filtered range, not the loaded page');
+  assert.deepEqual(range.products.map(item => item.id), [7], 'equal prices use the stable id tie-breaker');
+  assert.equal(range.products[0].price, 10.01);
+  assert.equal((await catalog.search({minPrice: 0, maxPrice: 0})).total, 0);
+  assert.equal(engine.ensures, 0, 'browse controls never require an Elasticsearch index change');
+});
+
+test('orderable browse filters use current catalog prices and ordering status, never captured stock', async t => {
+  const {catalog} = await fixture(t, [
+    product(1, {price: 98.5, old: 112.75, source: {availability: 'out_of_stock'}}),
+    product(2, {orderable: false, source: {availability: 'in_stock'}}),
+    product(3, {price: null, old: null, orderable: true}),
+    product(4, {price: '50', old: 60, orderable: true}),
+    product(5, {price: 98.501, old: 100, orderable: true}),
+    product(6, {price: 120, old: 100, orderable: true}),
+    product(7, {price: 0, old: 1, orderable: true}),
+    product(8, {price: 50, old: null, orderable: true}),
+  ]);
+  const result = await catalog.search({availability: 'orderable', sort: 'price-asc', limit: 1});
+  assert.equal(result.total, 2);
+  assert.deepEqual(result.products.map(item => item.id), [7]);
+  assert.deepEqual((await catalog.search({availability: 'orderable', offset: 1})).products.map(item => item.id), [7]);
+  const discounted = await catalog.search({availability: 'orderable', minPrice: 90});
+  assert.equal(discounted.total, 1);
+  assert.equal(discounted.products[0].id, 1);
+  assert.equal(discounted.products[0].price, 98.5);
+});
+
+test('accepted floating-point cent residue is normalized for browse ranges, availability and sorting', async t => {
+  const residue = 0.1 + 0.2, mrpResidue = 0.2 + 0.4;
+  assert.ok(residue > 0.3, 'the fixture retains the actual JavaScript floating-point residue');
+  const {catalog} = await fixture(t, [
+    product(1, {price: residue, old: mrpResidue}),
+    product(2, {price: 0.3, old: 0.6}),
+    product(3, {price: 0.301, old: 0.6}),
+    product(4, {price: 0.2, old: 0.4}),
+    product(5, {price: 0.4, old: 0.5}),
+    product(6, {price: null, old: null, orderable: false}),
+    product(7, {price: residue, old: residue}),
+  ]);
+  const bounded = await catalog.search(parseSearchParams(new URLSearchParams({maxPrice: '0.30', availability: 'orderable', sort: 'price-asc'})));
+  assert.equal(bounded.total, 4);
+  assert.deepEqual(bounded.products.map(item => item.id), [4, 1, 2, 7], 'accepted cent residue is included and true third-decimal prices are excluded');
+  assert.equal(bounded.products.find(item => item.id === 1).price, residue, 'the stored catalog data is not rewritten');
+  const exactCent = await catalog.search({minPrice: residue, maxPrice: 0.3, sort: 'price-asc'});
+  assert.equal(exactCent.minPrice, 0.3);
+  assert.equal(exactCent.maxPrice, 0.3);
+  assert.deepEqual(exactCent.products.map(item => item.id), [1, 2, 7]);
+  assert.deepEqual((await catalog.search({sort: 'price-desc'})).products.map(item => item.id), [5, 1, 2, 7, 4, 3, 6]);
+  assert.deepEqual((await catalog.search({sort: 'discount-desc'})).products.map(item => item.id), [1, 2, 4, 5, 7, 3, 6]);
+});
+
+test('discount browse sorting uses global paise-based savings, stable ties and nulls last', async t => {
+  const {catalog, engine} = await fixture(t, [
+    product(1, {price: 90, old: 100}),
+    product(2, {price: 100, old: 100, source: {priceKind: 'mrp', mrp: 100}}),
+    product(3, {price: null, old: null, orderable: false}),
+    product(4, {price: 50, old: 100}),
+    product(5, {price: 100, old: 200}),
+    product(6, {price: 0.01, old: 0.03}),
+    product(7, {price: 120, old: 100}),
+    product(8, {price: 80, old: 100, source: {priceKind: 'mrp', mrp: 100}}),
+    product(9, {price: 0, old: 0}),
+    product(10, {price: '40', old: 100}),
+    product(11, {price: 0, old: 1}),
+    product(12, {price: 1.001, old: 2}),
+    product(13, {price: 90, old: null}),
+    product(14, {price: 75, old: 100, archived: true}),
+    product(15, {price: 50.4, old: 100}),
+    product(16, {price: 49.6, old: 100}),
+  ]);
+  const first = await catalog.search({sort: 'discount-desc', limit: 2});
+  assert.equal(first.total, 15);
+  assert.deepEqual(first.products.map(item => item.id), [11, 6], 'largest discounts come from beyond the unsorted first page');
+  assert.equal(first.products[1].price, 0.01);
+  const second = await catalog.search({sort: 'discount-desc', limit: 3, offset: 2});
+  assert.equal(second.total, 15);
+  assert.deepEqual(second.products.map(item => item.id), [16, 4, 5], 'actual percentages precede displayed rounding and equal ratios use id order');
+  const all = await catalog.search({sort: 'discount-desc'});
+  assert.deepEqual(all.products.map(item => item.id), [11, 6, 16, 4, 5, 15, 8, 1, 2, 7, 3, 9, 10, 12, 13]);
+  assert.equal(all.products.findIndex(item => item.id === 8) < all.products.findIndex(item => item.id === 1), true, 'a locally edited MRP reference uses its current actual discount');
+  assert.equal(engine.ensures, 0);
+});
+
+test('browse controls validate bounded values and reject combinations with ranked text search', async t => {
+  const {catalog, engine} = await fixture(t);
+  assert.deepEqual(parseSearchParams(new URLSearchParams({sort: 'relevance', availability: 'all'})), {query: '', brand: '', category: '', limit: 20, offset: 0});
+  assert.deepEqual(parseSearchParams(new URLSearchParams({sort: 'price-asc', minPrice: '0', maxPrice: '100.25', availability: 'orderable'})), {
+    query: '', brand: '', category: '', limit: 20, offset: 0, sort: 'price-asc', minPrice: 0, maxPrice: 100.25, availability: 'orderable',
+  });
+  for (const params of [
+    'sort=unknown', 'sort=price-asc&sort=name-asc', 'availability=in_stock', 'minPrice=', 'minPrice=-1', 'minPrice=01', 'maxPrice=1.001',
+    'maxPrice=10000000.01', 'minPrice=1e2', 'minPrice=20&maxPrice=10', 'minPrice=0&minPrice=1',
+    'q=tablet&sort=price-asc', 'q=tablet&sort=discount-desc', 'q=tablet&minPrice=0', 'q=tablet&maxPrice=100', 'q=tablet&availability=orderable',
+  ]) assert.throws(() => parseSearchParams(new URLSearchParams(params)), error => error.status === 422, params);
+  for (const input of [{sort: null}, {minPrice: NaN}, {maxPrice: Infinity}, {minPrice: '10'}, {minPrice: 20, maxPrice: 10}, {query: 'tablet', sort: 'name-asc'}]) {
+    await assert.rejects(catalog.search(input), error => error.status === 422);
+  }
+  await assert.rejects(catalog.search({query: 'tablet', availability: 'orderable'}), /Clear your search/);
+  assert.equal(engine.ensures, 0);
+});
+
 test('index initialization is durable per identity, requeues recreated indexes, and indexes only public fields', async t => {
   const {db, engine, catalog} = await fixture(t, [product(1, {brand: 'Alpha', secretKey: 'private', user: {email: 'private@example.test'}}), product(2, {archived: true})]);
   const result = await catalog.search({query: 'example'});
