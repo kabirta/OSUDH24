@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState, type FormEvent} from 'react';
-import {Stethoscope, ArrowRight, Check, Video, UserRound} from 'lucide-react';
+import {Check} from 'lucide-react';
 import type {BackendState, BackendActions, Appointment} from '@/lib/types';
 
 export function appointmentDate(date: string) {
@@ -76,7 +76,6 @@ export function Doctors({state, busy, actions, onProfile, initialDoctorId = null
   return (
     <div className="commerce doctors" aria-busy={disabled}>
       <span className="demo-chip">FICTIONAL DOCTORS · DEMO BOOKINGS</span>
-      <Stethoscope className="modal-icon" />
       <h2>Consult doctors</h2>
       <p>Explore sample profiles and reserve a saved demo appointment. No real doctor, payment or video call is connected.</p>
       {error && <p role="alert" className="form-message">{error}</p>}
@@ -89,7 +88,7 @@ export function Doctors({state, busy, actions, onProfile, initialDoctorId = null
             Patient: {confirmed.patient}<br />Reference: {confirmed.id}
           </p>
           <p>Your appointment is saved in your profile. No payment was collected, and no reminder or consultation will occur.</p>
-          <button className="primary" onClick={onProfile}>View appointments in profile <ArrowRight size={16} /></button>
+          <button className="primary" onClick={onProfile}>View appointments in profile</button>
           <button className="secondary-action" onClick={() => {setConfirmed(null); setSelected(null); setTime('');}}>Explore more doctors</button>
         </div>
       ) : doctor ? (
@@ -116,7 +115,7 @@ export function Doctors({state, busy, actions, onProfile, initialDoctorId = null
               <p className="slot-note">Availability for the next seven days. Times are in IST.</p>
               <label className="confirm-check"><input type="checkbox" required />I understand this is a demo booking with no real consultation or payment.</label>
               <button className="primary" disabled={!time || !selectedDate || booked(time)}>
-                {pending ? 'Booking…' : 'Confirm demo appointment'} <ArrowRight size={16} />
+                {pending ? 'Booking…' : 'Confirm demo appointment'}
               </button>
             </fieldset>
           </form>
@@ -133,7 +132,7 @@ export function Doctors({state, busy, actions, onProfile, initialDoctorId = null
           <div className="doctor-grid">
             {doctors.filter(item => filter === 'All' || item.specialty === filter).map(item => (
               <article className="doctor-card" key={item.id}>
-                <div className="doctor-avatar" aria-hidden="true"><UserRound /><span>{item.initials}</span></div>
+                <div className="doctor-avatar" aria-hidden="true"><span>{item.initials}</span></div>
                 <div>
                   <span className="doctor-specialty">{item.specialty}</span><h3>{item.name}</h3>
                   <p>{item.experience} years of sample experience<br />{item.languages}</p>
@@ -142,9 +141,9 @@ export function Doctors({state, busy, actions, onProfile, initialDoctorId = null
                   {details === item.id ? 'Hide profile' : 'View profile'}
                 </button>
                 {details === item.id && <div className="doctor-bio"><b>{item.qualification}</b><p>{item.about}</p><small>Fictional profile for demonstration; credentials are illustrative.</small></div>}
-                <div className="doctor-fee"><span><Video size={14} /> Demo video visit</span><b>₹{item.fee}</b></div>
+                <div className="doctor-fee"><span>Demo video visit</span><b>₹{item.fee}</b></div>
                 <button disabled={disabled} className="primary" aria-label={`Book appointment with ${item.name}`} onClick={() => selectDoctor(item.id)}>
-                  Book appointment <ArrowRight size={15} />
+                  Book appointment
                 </button>
               </article>
             ))}

@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState, type FormEvent} from 'react';
-import {ArrowRight, Check, KeyRound, Phone, ShieldCheck} from 'lucide-react';
+import {Check} from 'lucide-react';
 import type {BackendActions, BackendState} from '@/lib/types';
 
 interface Props {
@@ -174,8 +174,7 @@ export function AuthPanel({state, actions, busy, onSuccess, onContinue, mode = '
 
   return (
     <div className="commerce auth-panel" aria-busy={disabled}>
-      <ShieldCheck className="modal-icon" />
-      <h2>{linking ? 'Add a sign-in method' : 'Welcome to Osudh24'}</h2>
+      <h2>{linking ? 'Add a sign-in method' : 'Sign in to Osudh24'}</h2>
       <p>{linking ? 'Connect another way to sign in to your existing account.' : 'Sign in to keep your profile, prescriptions and saved history together.'}</p>
       {error && <p className="form-message" role="alert">{error}</p>}
       {message && <p className="form-message" role="status">{message}</p>}
@@ -198,7 +197,7 @@ export function AuthPanel({state, actions, busy, onSuccess, onContinue, mode = '
         <>
           <p className="auth-hint">Enter and verify your mobile number in the secure verification window.</p>
           <button type="button" className="primary" disabled={disabled} onClick={mobileWidgetSignIn}>
-            <Phone size={16} /> {pending === 'widget' ? 'Verifying mobile…' : linking ? 'Connect mobile number' : 'Continue with mobile'} <ArrowRight size={16} />
+            {pending === 'widget' ? 'Verifying mobile…' : linking ? 'Connect mobile number' : 'Continue with mobile'}
           </button>
           {pending === 'widget' && <button type="button" className="secondary-action" onClick={() => widgetAbort.current?.abort()}>Cancel verification</button>}
         </>
@@ -217,7 +216,7 @@ export function AuthPanel({state, actions, busy, onSuccess, onContinue, mode = '
               </label>
               <p id="otp-expiry" className="auth-hint">{expiresIn > 0 ? `Code expires in ${clockLabel(expiresIn)}.` : 'This code has expired. Request a new code.'}</p>
               <button className="primary" disabled={expiresIn === 0 || code.length !== 6}>
-                <KeyRound size={16} /> {pending === 'verify' ? 'Verifying…' : linking ? 'Verify and connect mobile' : 'Verify and sign in'} <ArrowRight size={16} />
+                {pending === 'verify' ? 'Verifying…' : linking ? 'Verify and connect mobile' : 'Verify and sign in'}
               </button>
             </fieldset>
           </form>
@@ -246,7 +245,7 @@ export function AuthPanel({state, actions, busy, onSuccess, onContinue, mode = '
               </span>
             </label>
             <p className="auth-hint" id="mobile-signin-note">We’ll send a six-digit verification code by SMS.</p>
-            <button className="primary" disabled={mobile.length !== 10}><Phone size={16} />{pending === 'send' ? 'Sending code…' : 'Send verification code'} <ArrowRight size={16} /></button>
+            <button className="primary" disabled={mobile.length !== 10}>{pending === 'send' ? 'Sending code…' : 'Send verification code'}</button>
           </fieldset>
         </form>
       )}

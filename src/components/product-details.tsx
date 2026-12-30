@@ -113,7 +113,7 @@ export function ProductDetails({product: initialProduct, busy, onClose, onAdd}: 
             <a href={source.url} target="_blank" rel="noopener noreferrer">View source <ArrowUpRight size={14} /></a>
           </div>}
           {stockPending && <p className="product-stock-pending" role="status">Osudh24 stock awaiting review</p>}
-          <button type="button" className="primary product-detail-add" disabled={busy || stockPending || pricing.priceUnavailable} onClick={() => onAdd(product.id)}>{pricing.priceUnavailable ? 'Price unavailable' : stockPending ? 'Stock awaiting review' : 'Add to Care Bag'}</button>
+          <button type="button" className="primary product-detail-add" disabled={busy || stockPending || pricing.priceUnavailable} onClick={() => onAdd(product.id)}>{pricing.priceUnavailable ? 'Price unavailable' : stockPending ? 'Stock awaiting review' : 'Add to cart'}</button>
         </div>
       </div>
     </section>

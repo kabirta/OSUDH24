@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState, type FormEvent} from 'react';
-import {ShoppingBag, UserRound, Plus, Minus, Trash2, Check, ArrowRight, Download, LogOut, ShieldCheck, LocateFixed, LoaderCircle, MapPin} from 'lucide-react';
+import {Plus, Minus, Check, ShieldCheck, LoaderCircle, MapPin} from 'lucide-react';
 import type {BackendState, BackendActions, Profile, Order} from '@/lib/types';
 import {locateDeliveryAddress} from '@/lib/current-location';
 import {deliveryEligibility} from '../../shared/delivery-region.mjs';
@@ -177,11 +177,11 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
   const fields = (
     <>
     <div className="address-locator">
-      <div className="address-locator-heading"><LocateFixed size={18} /><b>Find your delivery area</b></div>
+      <div className="address-locator-heading"><b>Find your delivery area</b></div>
       <p>With your permission, your location and IP are sent to BigDataCloud to find your area and improve its location data. You can also enter your address below.</p>
       <div className="address-locator-actions">
         <button type="button" className="address-locate-button" disabled={disabled || locating} onClick={() => void useCurrentLocation()}>
-          {locating ? <LoaderCircle size={16} className="address-locate-spinner" /> : <LocateFixed size={16} />}
+          {locating && <LoaderCircle size={16} className="address-locate-spinner" />}
           {locating ? 'Finding your address…' : 'Use current location'}
         </button>
         {locating && <button type="button" className="address-locate-cancel" aria-label="Cancel location lookup" onClick={cancelAddressLookup}>Cancel</button>}
@@ -236,7 +236,6 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
       {message && <p role="status" className="form-message">{message}</p>}
       {mode === 'account' ? (
         <>
-          <UserRound className="modal-icon" />
           <h2>{profile.name ? `Hello, ${profile.name.split(' ')[0]}` : 'Your Osudh24 profile'}</h2>
           <p>Save your contact details and delivery address for a faster demo checkout.</p>
           {state.auth.user && (
@@ -246,15 +245,15 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
               {state.auth.user.phone && <p>Verified mobile: {state.auth.user.phone}</p>}
               <p>{state.auth.user.providers.map(provider => <span className="auth-provider-badge" key={provider}>{provider === 'google' ? 'Google' : 'Mobile OTP'}</span>)}</p>
               <small>Your verified sign-in details are separate from the contact details below.</small>
-              {onManageLogin && state.auth.user.providers.length < 2 && <button disabled={disabled} className="secondary-action" onClick={onManageLogin}>Add a sign-in method <ArrowRight size={15} /></button>}
-              <button disabled={disabled} className="secondary-action" onClick={() => {cancelAddressLookup(); void run(() => actions.signOut());}}><LogOut size={15} /> Sign out</button>
+              {onManageLogin && state.auth.user.providers.length < 2 && <button disabled={disabled} className="secondary-action" onClick={onManageLogin}>Add a sign-in method</button>}
+              <button disabled={disabled} className="secondary-action" onClick={() => {cancelAddressLookup(); void run(() => actions.signOut());}}>Sign out</button>
             </div>
           )}
           <form onSubmit={saveProfile}>
             <h3>Personal details & delivery address</h3>
             <fieldset className="form-fields" disabled={disabled}>
               {fields}
-              <button disabled={locating} className="primary">{pending ? 'Saving…' : 'Save profile'} <Check size={16} /></button>
+              <button disabled={locating} className="primary">{pending ? 'Saving…' : 'Save profile'}</button>
             </fieldset>
           </form>
 
@@ -307,20 +306,19 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
               <b>{prescription.name}</b>
               <p>{new Date(prescription.createdAt).toLocaleDateString('en-IN')} · {Math.max(1, Math.round(prescription.size / 1024))} KB<br />Saved to your profile. Pharmacist review is not available.</p>
               <a className="secondary-action" href={`/api/prescriptions/${encodeURIComponent(prescription.id)}/file`} download>
-                <Download size={14} /> Download
+                Download
               </a>
               <button disabled={disabled} className="danger-link" onClick={() => void run(() => actions.deletePrescription(prescription.id), 'Prescription deleted.')}>
-                <Trash2 size={12} /> Delete prescription
+                Delete prescription
               </button>
             </article>
           )) : <p>No prescriptions uploaded yet.</p>}
-          <button className="secondary-action" onClick={onBrowse}>Explore medicines <ArrowRight size={15} /></button>
+          <button className="secondary-action" onClick={onBrowse}>Explore medicines</button>
           <button disabled={disabled} className="danger-link" onClick={deleteProfile}>Clear saved profile & history</button>
         </>
       ) : (
         <>
-          <ShoppingBag className="modal-icon" />
-          <h2>{step === 'done' ? 'Demo order created' : step === 'checkout' ? 'Delivery & review' : 'Your care bag'}</h2>
+          <h2>{step === 'done' ? 'Demo order created' : step === 'checkout' ? 'Delivery & review' : 'Your cart'}</h2>
           {step === 'done' && confirmed ? (
             <div className="confirmation">
               <Check /><h3>{confirmed.id}</h3>
@@ -331,7 +329,7 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
           ) : !items.length ? (
             <div className="empty-bag">
               <p>Your bag is empty. Add something for your daily routine.</p>
-              <button className="primary" onClick={onBrowse}>Explore medicines <ArrowRight size={16} /></button>
+              <button className="primary" onClick={onBrowse}>Explore medicines</button>
             </div>
           ) : step === 'checkout' ? (
             <>
@@ -342,7 +340,7 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
                   {summary}
                   <div className="payment-note"><b>Demo payment</b><p>No card or UPI details needed. This checkout creates a saved sample order.</p></div>
                   <label className="confirm-check"><input type="checkbox" required />I understand this is a demo order with no payment or delivery.</label>
-                  <button disabled={!deliverable || disabled || locating || stockPending} className="primary">{pending ? 'Placing order…' : `Place demo order · ${money(total)}`} <ArrowRight size={16} /></button>
+                  <button disabled={!deliverable || disabled || locating || stockPending} className="primary">{pending ? 'Placing order…' : `Place demo order · ${money(total)}`}</button>
                 </fieldset>
               </form>
             </>
@@ -371,7 +369,7 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
                     <b>{product.name}</b><small>{product.size} · {product.price === null ? 'Price unavailable' : `${money(product.price)} each`}</small>
                     {product.orderable === false && <small className="product-stock-pending">Osudh24 stock awaiting review</small>}
                     <button disabled={disabled} className="remove-item" aria-label={`Remove ${product.name}`} onClick={() => void run(() => actions.removeCartItem(product.id))}>
-                      <Trash2 size={12} /> Remove
+                      Remove
                     </button>
                   </div>
                   <div>
@@ -386,7 +384,7 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
               ))}
               {!applied && (
                 <div className="coupon-quick-chip">
-                  <span><strong>WELCOME10</strong> — Save 10% on your demo bag</span>
+                  <span><strong>WELCOME10</strong> saves 10% on your demo cart</span>
                   <button
                     type="button"
                     disabled={disabled}
@@ -418,7 +416,7 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
                 if (!state.auth.user) {onLogin?.(); return;}
                 setDraft({...profile, pin: profile.pin || state.locationPin}); setStep('checkout'); setMessage(''); setError('');
               }}>
-                {state.auth.user ? 'Continue to demo checkout' : 'Sign in to checkout'} <ArrowRight size={16} />
+                {state.auth.user ? 'Continue to demo checkout' : 'Sign in to checkout'}
               </button>
               <button className="secondary-action" onClick={onBrowse}>Continue shopping</button>
             </>

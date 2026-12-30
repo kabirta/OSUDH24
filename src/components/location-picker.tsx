@@ -1,6 +1,6 @@
-import {useLayoutEffect, useRef, useState, type FormEvent} from 'react';
+import {useId, useLayoutEffect, useRef, useState, type FormEvent} from 'react';
 import {useIsPresent} from 'framer-motion';
-import {ArrowRight, Check, LocateFixed, LoaderCircle, MapPin} from 'lucide-react';
+import {Check, LoaderCircle, MapPin} from 'lucide-react';
 import {locateDeliveryAddress} from '@/lib/current-location';
 import {deliveryEligibility, WEST_BENGAL_ONLY_MESSAGE} from '../../shared/delivery-region.mjs';
 
@@ -26,6 +26,7 @@ interface LookupResult {
 }
 
 export function LocationPicker({initialPin, busy, onSave, onSaved, active = true}: Props) {
+  const inputId = useId();
   const [pin, setPin] = useState(initialPin);
   const [locating, setLocating] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -153,14 +154,13 @@ export function LocationPicker({initialPin, busy, onSave, onSaved, active = true
 
   return (
     <div className="location-picker">
-      <MapPin className="modal-icon" />
-      <h2>Where should care reach you?</h2>
+      <h2>Check your delivery PIN</h2>
       <p>
         Demo checkout accepts 1,131 verified West Bengal PIN codes. Use your current
         location or enter a 6-digit PIN below to check availability. No delivery takes place.
       </p>
       <div className="address-locator">
-        <div className="address-locator-heading"><LocateFixed size={18} /><b>Find your delivery PIN</b></div>
+        <div className="address-locator-heading"><b>Find your delivery PIN</b></div>
         <p>
           With your permission, your current location and IP are sent to BigDataCloud
           to find your area and improve its location data. You can also enter your PIN manually.
@@ -172,7 +172,7 @@ export function LocationPicker({initialPin, busy, onSave, onSaved, active = true
             disabled={disabled || locating}
             onClick={() => void useCurrentLocation()}
           >
-            {locating ? <LoaderCircle size={16} className="address-locate-spinner" /> : <LocateFixed size={16} />}
+            {locating && <LoaderCircle size={16} className="address-locate-spinner" />}
             {locating ? 'Finding your PIN…' : 'Use current location'}
           </button>
           {locating && <button type="button" className="address-locate-cancel" onClick={cancelLookup}>Cancel</button>}
@@ -193,12 +193,14 @@ export function LocationPicker({initialPin, busy, onSave, onSaved, active = true
             type="button"
             disabled={disabled}
             onClick={() => editPin(item.pin)}
-            className="rounded-lg border border-slate-200 bg-slate-50 hover:border-[#1E4FA8] hover:text-[#1E4FA8] px-3 py-1.5 text-xs font-semibold text-slate-700 transition"
+            className="rounded-lg border border-slate-200 bg-slate-50 hover:border-[#1e40af] hover:text-[#1e40af] px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors duration-150"
           >{item.pin} · {item.label}</button>
         ))}
       </div>
       <form onSubmit={event => void savePin(event)} aria-busy={saving}>
+        <label htmlFor={inputId}>Delivery PIN code</label>
         <input
+          id={inputId}
           required
           pattern="[0-9]{6}"
           maxLength={6}
@@ -216,11 +218,11 @@ export function LocationPicker({initialPin, busy, onSave, onSaved, active = true
           id="location-delivery-status"
           role="status"
           aria-live="polite"
-          className={`text-sm font-medium ${pin.length === 6 ? eligibility.available ? 'text-[#0F8C4A]' : 'text-red-600' : 'text-slate-500'}`}
+          className={`text-sm font-medium ${pin.length === 6 ? eligibility.available ? 'text-[#0f8d45]' : 'text-red-600' : 'text-slate-500'}`}
         >{eligibility.message}</p>
         {saveError && <p className="text-sm text-red-600" role="alert">{saveError}</p>}
         <button type="submit" className="primary w-full" disabled={disabled || locating || !eligibility.available}>
-          {saving ? 'Saving PIN…' : 'Check & save PIN'} <ArrowRight size={17} />
+          {saving ? 'Saving PIN…' : 'Check & save PIN'}
         </button>
       </form>
     </div>
