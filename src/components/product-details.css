@@ -24,9 +24,6 @@
 .product-detail-section summary::after{content:'+';font-size:20px;line-height:1;font-weight:400}
 .product-detail-section[open] summary::after{content:'−'}
 .product-detail-section summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-.product-detail-source{color:var(--muted);font-size:12px}
-.product-detail-source p{margin-top:8px;overflow-wrap:anywhere}
-.product-detail-source a{display:inline-flex;align-items:center;gap:4px;min-height:48px;color:var(--blue);font-weight:500;margin-top:4px}
 .product-stock-pending{font-size:12px;color:var(--orange-dark);margin-top:16px;line-height:1.5}
 .product-detail-info .product-detail-add{width:100%;min-height:48px;margin-top:16px;background:var(--orange);color:var(--ink)}
 .product-detail-info .product-detail-add:hover:not(:disabled){background:var(--orange-hover)}

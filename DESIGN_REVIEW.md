@@ -76,3 +76,7 @@ Applied [unslop-ui](https://github.com/felipebasurto/unslop-ui/blob/main/skills/
 - Reduced gallery/modal spacing. Checked 1440-pixel desktop and 375-pixel mobile layouts; the tested medicine view fits with both disclosures collapsed and no horizontal overflow.
 - Keyboard checks cover open/closed disclosures, Tab/Shift-Tab containment, Escape, scroll-lock cleanup and return focus. Hidden native-disclosure children are excluded explicitly because they can still report layout rectangles.
 - Gallery switching, source/description access and enabled/disabled cart states were checked. All 28 targeted product/search tests and the production build passed.
+
+### Product reference removal
+
+Removed the visible Tata 1mg reference section, captured price/location/availability details and external source link at the owner's request. Source metadata remains in the data layer; prescription requirements, pricing rules and stock restrictions remain unchanged.

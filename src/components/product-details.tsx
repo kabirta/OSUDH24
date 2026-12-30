@@ -1,8 +1,8 @@
 import {useEffect, useId, useRef, useState} from 'react';
-import {ArrowUpRight, LoaderCircle, Package, X} from 'lucide-react';
+import {LoaderCircle, Package, X} from 'lucide-react';
 import type {CatalogProductImage, Product} from '@/lib/types';
 import {productDetailsFrom} from '@/lib/use-catalog-search';
-import {money, productPricing, sourceCapture} from '@/lib/product-display';
+import {money, productPricing} from '@/lib/product-display';
 import {productPhoto} from '@/lib/product-photo';
 import './product-details.css';
 
@@ -120,14 +120,6 @@ export function ProductDetails({product: initialProduct, busy, onClose, onAdd}: 
               {product.manufacturer && <><dt>Manufacturer</dt><dd>{product.manufacturer}</dd></>}
             </dl>}
             {product.description && <div className="product-detail-description"><p>{product.description}</p></div>}
-          </details>}
-          {source && <details className="product-detail-section product-detail-source">
-            <summary>Tata 1mg reference</summary>
-            <p>{source.priceKind === 'unavailable' ? 'Price unavailable at capture' : [source.mrp !== null ? `MRP ${money(source.mrp)}` : '', source.salePrice !== null ? `Listed price ${money(source.salePrice)}` : ''].filter(Boolean).join(' · ')}</p>
-            <p>Captured {sourceCapture(product) || 'date unavailable'}</p>
-            <p>Stock at capture: {source.availability === 'in_stock' ? 'In stock' : source.availability === 'out_of_stock' ? 'Out of stock' : 'Not confirmed'}</p>
-            {source.prescriptionRequired === false && <p>Source lists no prescription requirement</p>}
-            <a href={source.url} target="_blank" rel="noopener noreferrer">View source <ArrowUpRight size={14} /></a>
           </details>}
         </div>
       </div>
