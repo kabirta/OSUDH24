@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { transactionAsync } from './storage.mjs';
 import { HttpError } from './errors.mjs';
 import { normalizeMobile } from './phone.mjs';
+import {createMobileAuth} from './mobile-auth.mjs';
 export { normalizeMobile } from './phone.mjs';
 
 const COOKIE = 'osudh24_session';
@@ -15,18 +16,18 @@ function modeFor(value) {
   return mode;
 }
 
-export function createAuthManager({ db, providers, now = Date.now, secureCookies = false, clientAddress = req => req.socket.remoteAddress }) {
-  const browserRow = async id => await db.prepare('SELECT id,owner_id AS ownerId,user_id AS userId,expires_at AS expiresAt FROM browser_sessions WHERE id = ?').get(id);
+export function createAuthManager({ db, providers, now = Date.now, secureCookies = false, mobileWebOrigin, clientAddress = req => req.socket.remoteAddress }) {
+  const browserRow = async id => await db.prepare('SELECT id,owner_id AS ownerId,user_id AS userId,expires_at AS expiresAt,transport FROM browser_sessions WHERE id = ?').get(id);
 
   function setCookie(res, token) {
     res.setHeader('Set-Cookie', `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_AGE}${secureCookies ? '; Secure' : ''}`);
   }
 
-  async function newBrowser(ownerId, userId = null) {
+  async function newBrowser(ownerId, userId = null, transport = 'cookie') {
     const token = randomBytes(32).toString('hex');
-    const browser = { id: randomUUID(), ownerId, userId, expiresAt: now() + SESSION_AGE * 1000 };
-    await db.prepare('INSERT INTO browser_sessions(id,owner_id,user_id,token_hash,expires_at) VALUES (?,?,?,?,?)')
-      .run(browser.id, ownerId, userId, hash(token), browser.expiresAt);
+    const browser = { id: randomUUID(), ownerId, userId, expiresAt: now() + SESSION_AGE * 1000, transport };
+    await db.prepare('INSERT INTO browser_sessions(id,owner_id,user_id,token_hash,expires_at,transport) VALUES (?,?,?,?,?,?)')
+      .run(browser.id, ownerId, userId, hash(token), browser.expiresAt, transport);
     return { browser, token };
   }
 
@@ -40,7 +41,7 @@ export function createAuthManager({ db, providers, now = Date.now, secureCookies
 
   async function activeBrowser(browser) {
     const active = await browserRow(browser.id);
-    if (!active || active.expiresAt <= now()) throw new HttpError(401, 'Your session has expired. Please sign in again.');
+    if (!active || active.expiresAt <= now() || active.transport !== browser.transport) throw new HttpError(401, 'Your session has expired. Please sign in again.');
     return active;
   }
 
@@ -59,15 +60,26 @@ export function createAuthManager({ db, providers, now = Date.now, secureCookies
 
   function finishRotation(browser, result, res) {
     Object.assign(browser, result.browser);
-    setCookie(res, result.token);
+    if (result.browser.transport === 'bearer') Object.defineProperty(browser, 'rotationToken', {value: result.token, configurable: true});
+    else setCookie(res, result.token);
   }
+
+  const cookieFor = req => typeof req.headers.cookie === 'string' ? req.headers.cookie.split(';').map(part => part.trim())
+    .find(part => part.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1) : undefined;
 
   async function sessionFor(req, res) {
     await db.prepare('DELETE FROM browser_sessions WHERE expires_at <= ?').run(now());
-    const token = req.headers.cookie?.split(';').map(part => part.trim())
-      .find(part => part.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
+    const token = cookieFor(req);
+    if (req.headers.authorization !== undefined) {
+      if (token !== undefined) throw new HttpError(401, 'Use only one session credential.');
+      const match = typeof req.headers.authorization === 'string' && /^Bearer ([a-f0-9]{64})$/i.exec(req.headers.authorization);
+      if (!match) throw new HttpError(401, 'A valid mobile session is required.');
+      const row = await db.prepare("SELECT id,owner_id AS ownerId,user_id AS userId,expires_at AS expiresAt,transport FROM browser_sessions WHERE token_hash = ? AND transport = 'bearer' AND expires_at > ?").get(hash(match[1]), now());
+      if (!row) throw new HttpError(401, 'Your mobile session has expired. Please sign in again.');
+      return row;
+    }
     if (token && /^[a-f0-9]{64}$/.test(token)) {
-      const row = await db.prepare('SELECT id,owner_id AS ownerId,user_id AS userId,expires_at AS expiresAt FROM browser_sessions WHERE token_hash = ? AND expires_at > ?').get(hash(token), now());
+      const row = await db.prepare("SELECT id,owner_id AS ownerId,user_id AS userId,expires_at AS expiresAt,transport FROM browser_sessions WHERE token_hash = ? AND transport = 'cookie' AND expires_at > ?").get(hash(token), now());
       if (row) return row;
     }
     const result = await transactionAsync(db, async () => await newBrowser(await newOwner()));
@@ -153,7 +165,7 @@ export function createAuthManager({ db, providers, now = Date.now, secureCookies
       // Revoke every remaining guest cookie for this data owner on first login.
       await db.prepare('DELETE FROM browser_sessions WHERE owner_id = ? AND user_id IS NULL').run(ownerId);
       await db.prepare('DELETE FROM browser_sessions WHERE id = ?').run(active.id);
-      return await newBrowser(ownerId, userId);
+      return await newBrowser(ownerId, userId, active.transport);
     });
     finishRotation(browser, result, res);
   }
@@ -313,9 +325,9 @@ export function createAuthManager({ db, providers, now = Date.now, secureCookies
     }
     if (pathname === '/api/auth/logout') {
       const result = await transactionAsync(db, async () => {
-        await activeBrowser(browser);
+        const active = await activeBrowser(browser);
         await db.prepare('DELETE FROM browser_sessions WHERE id = ?').run(browser.id);
-        return await newBrowser(await newOwner());
+        return await newBrowser(await newOwner(), null, active.transport);
       });
       finishRotation(browser, result, res);
       return { state: true };
@@ -323,5 +335,9 @@ export function createAuthManager({ db, providers, now = Date.now, secureCookies
     return undefined;
   }
 
-  return { sessionFor, requireAuthenticated, authState, handle };
+  const mobile = createMobileAuth({db, now, webOrigin: mobileWebOrigin, clientAddress, activeBrowser,
+    requireAuthenticated, newBrowser, newOwner, mergeGuest, finishRotation});
+  return { sessionFor, requireAuthenticated, authState, handle, cookieFor,
+    createMobileSession: mobile.createSession, mobileStatus: mobile.status, handleMobile: mobile.handle,
+    rotationToken: browser => browser.transport === 'bearer' ? browser.rotationToken : undefined };
 }

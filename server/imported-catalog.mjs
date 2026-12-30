@@ -73,8 +73,8 @@ export async function createImportedCatalog({db, imageRoot = 'data/reference/1mg
     if (parsed.protocol === 'https:' && !parsed.username && !parsed.password && parsed.origin === imageOrigin) allowedOrigin = parsed.origin;
   } catch { /* A remote image requires an explicitly configured HTTPS origin. */ }
   async function detail(id) {
-    const row = await db.prepare('SELECT data FROM products WHERE id = ?').get(id);
-    const product = row ? JSON.parse(row.data) : null;
+    const row = await db.prepare('SELECT id,data FROM products WHERE id = ?').get(id);
+    const product = row ? {...JSON.parse(row.data), id: Number(row.id)} : null;
     if (!product || product.archived) throw new HttpError(404, 'Product not found.');
     const rows = hasSourceImage(product) ? await db.prepare('SELECT image_id,alt FROM catalog_import_images WHERE product_id = ? ORDER BY position LIMIT 100').all(id) : [];
     const images = rows.some(image => image.image_id === product.sourceImageId) ? rows

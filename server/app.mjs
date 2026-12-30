@@ -16,6 +16,7 @@ import { HttpError } from './errors.mjs';
 import { createAuthProviders } from './auth-providers.mjs';
 import { createAuthManager } from './auth.mjs';
 import { clientAddress } from './deployment.mjs';
+import {validateMobileConfig} from './mobile-config.mjs';
 const MAX_UPLOAD = 10 * 1024 * 1024;
 const hash = value => createHash('sha256').update(value).digest('hex');
 function json(res, status, data) {
@@ -97,7 +98,7 @@ function profile(value) {
         throw new HttpError(422, 'Enter a ten-digit Indian mobile number.');
     return clean;
 }
-function checkOrigin(req, allowedOrigins) {
+function checkOrigin(req, allowedOrigins, mobileCorsOrigins, allowedDevHosts) {
     let host;
     try {
         host = new URL(`http://${req.headers.host}`);
@@ -109,15 +110,38 @@ function checkOrigin(req, allowedOrigins) {
         throw new HttpError(400, 'Invalid request host.');
     const deployed = allowedOrigins.length > 0;
     const allowed = new Set(deployed ? allowedOrigins : [host.origin, 'http://127.0.0.1:5173', 'http://localhost:5173', 'http://127.0.0.1:4173', 'http://localhost:4173']);
-    if (deployed ? !allowedOrigins.some(origin => new URL(origin).host.toLowerCase() === host.host.toLowerCase()) : !['127.0.0.1', 'localhost'].includes(host.hostname)) {
+    if (deployed ? !allowedOrigins.some(origin => new URL(origin).host.toLowerCase() === host.host.toLowerCase()) : !['127.0.0.1', 'localhost', ...allowedDevHosts].includes(host.hostname)) {
         throw new HttpError(403, 'This request host is not allowed.');
     }
-    if (req.headers['sec-fetch-site'] === 'cross-site')
+    const mobileOrigin = typeof req.headers.origin === 'string' && mobileCorsOrigins.includes(req.headers.origin);
+    if (req.headers['sec-fetch-site'] === 'cross-site' && !mobileOrigin)
         throw new HttpError(403, 'Cross-site requests are not allowed.');
     if (req.headers.origin) {
-        if (!allowed.has(req.headers.origin))
+        if (!allowed.has(req.headers.origin) && !mobileOrigin)
             throw new HttpError(403, 'Cross-origin requests are not allowed.');
     }
+    return mobileOrigin ? req.headers.origin : undefined;
+}
+
+const corsMethods = ['GET', 'HEAD', 'POST', 'PUT', 'DELETE'];
+const corsHeaders = ['authorization', 'content-type', 'x-account-id', 'x-file-name', 'idempotency-key'];
+function mobileCors(req, res, origin) {
+    if (origin) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Access-Control-Allow-Credentials', 'true');
+        res.setHeader('Vary', 'Origin');
+    }
+    if (req.method !== 'OPTIONS') return false;
+    if (!origin || !corsMethods.includes(req.headers['access-control-request-method'])) throw new HttpError(403, 'This cross-origin request is not allowed.');
+    const requested = String(req.headers['access-control-request-headers'] || '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
+    if (requested.some(value => !corsHeaders.includes(value))) throw new HttpError(403, 'This cross-origin request header is not allowed.');
+    res.setHeader('Access-Control-Allow-Methods', corsMethods.join(', '));
+    res.setHeader('Access-Control-Allow-Headers', corsHeaders.join(', '));
+    res.setHeader('Access-Control-Max-Age', '600');
+    res.setHeader('Vary', 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers');
+    res.writeHead(204);
+    res.end();
+    return true;
 }
 function verifyFile(content, mime) {
     if (!content.length)
@@ -167,7 +191,24 @@ function serveFrontendFile(req, res, pathname, distPath) {
     else
         createReadStream(target).on('error', () => res.destroy()).pipe(res);
 }
-export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, databaseSchema, catalogImageRoot, catalogImageOrigin = process.env.CATALOG_IMAGE_ORIGIN, distPath = 'dist', authProviders, searchEngine, now = Date.now, allowedOrigins = [], secureCookies = false, trustedClientIpHeader = null, serveFrontend = true, enforcePostgres = false, adminUserIds = (process.env.ADMIN_USER_IDS || "").split(",").map(id => id.trim()).filter(Boolean), adminGoogleEmails = (process.env.ADMIN_GOOGLE_EMAILS || "").split(",").map(email => email.trim().toLowerCase()).filter(Boolean) } = {}) {
+export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, databaseSchema, catalogImageRoot, catalogImageOrigin = process.env.CATALOG_IMAGE_ORIGIN, distPath = 'dist', authProviders, searchEngine, now = Date.now, allowedOrigins = [], secureCookies = false, mobileWebOrigin, mobileCorsOrigins = [], allowedDevHosts = [], trustedClientIpHeader = null, serveFrontend = true, enforcePostgres = false, adminUserIds = (process.env.ADMIN_USER_IDS || "").split(",").map(id => id.trim()).filter(Boolean), adminGoogleEmails = (process.env.ADMIN_GOOGLE_EMAILS || "").split(",").map(email => email.trim().toLowerCase()).filter(Boolean) } = {}) {
+    const mobileConfig = validateMobileConfig({mobileWebOrigin, mobileCorsOrigins, allowedDevHosts, production: secureCookies});
+    const detailRequests = new Map();
+    function reserveProductDetail(req) {
+        const timestamp = now();
+        const key = hash(clientAddress(req, trustedClientIpHeader));
+        let entry = detailRequests.get(key);
+        if (!entry || timestamp - entry.started >= 60_000) {
+            if (detailRequests.size >= 10_000) {
+                for (const [address, value] of detailRequests) if (timestamp - value.started >= 60_000) detailRequests.delete(address);
+                if (!detailRequests.has(key) && detailRequests.size >= 10_000) throw new HttpError(429, 'Product details are busy. Please try again shortly.', 60);
+            }
+            entry = {started: timestamp, count: 0};
+            detailRequests.set(key, entry);
+        }
+        if (entry.count >= 120) throw new HttpError(429, 'Too many product detail requests. Please try again shortly.', Math.max(1, Math.ceil((60_000 - (timestamp - entry.started)) / 1000)));
+        entry.count += 1;
+    }
     let contextPromise;
     function getContext() {
         if (!contextPromise)
@@ -176,7 +217,7 @@ export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, d
                     throw new HttpError(503, 'The store database is not configured.');
                 const db = await openStorage({ databasePath, databaseUrl, schema: databaseSchema });
                 await db.prepare('CREATE TABLE IF NOT EXISTS prescription_reviews (prescription_id TEXT PRIMARY KEY REFERENCES prescriptions(id) ON DELETE CASCADE, status TEXT NOT NULL, notes TEXT NOT NULL)').run();
-                const auth = createAuthManager({ db, providers: authProviders || createAuthProviders(), now, secureCookies,
+                const auth = createAuthManager({ db, providers: authProviders || createAuthProviders(), now, secureCookies, mobileWebOrigin: mobileConfig.mobileWebOrigin,
                     clientAddress: req => clientAddress(req, trustedClientIpHeader) });
                 const catalogSearch = await createCatalogSearch({ db, engine: searchEngine || createElasticsearch() });
                 const productImages = await createProductImages({ db, now, onProductChanged: (id, tx) => catalogSearch.queueProduct(id, tx) });
@@ -190,7 +231,8 @@ export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, d
         res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('Referrer-Policy', 'same-origin');
         try {
-            checkOrigin(req, allowedOrigins);
+            const corsOrigin = checkOrigin(req, allowedOrigins, mobileConfig.mobileCorsOrigins, mobileConfig.allowedDevHosts);
+            if (mobileCors(req, res, corsOrigin)) return;
             const pathname = new URL(req.url, 'http://127.0.0.1').pathname;
             if (!pathname.startsWith('/api/')) {
                 if (!serveFrontend)
@@ -208,9 +250,11 @@ export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, d
             }
             if (req.method === 'GET' && pathname === '/api/brands')
                 return json(res, 200, await catalogSearch.brands(parseBrandParams(new URL(req.url, 'http://127.0.0.1').searchParams)));
-            const productDetail = /^\/api\/products\/([1-9]\d*)$/.exec(pathname);
-            if (productDetail) {
+            if (pathname.startsWith('/api/products/')) {
                 if (req.method !== 'GET') throw new HttpError(405, 'Method not allowed.');
+                reserveProductDetail(req);
+                const productDetail = /^\/api\/products\/([1-9]\d*)$/.exec(pathname);
+                if (!productDetail) throw new HttpError(404, 'Product not found.');
                 const id = Number(productDetail[1]);
                 if (!Number.isSafeInteger(id)) throw new HttpError(404, 'Product not found.');
                 return json(res, 200, await importedCatalog.detail(id));
@@ -256,6 +300,23 @@ export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, d
                 res.writeHead(200);
                 return res.end(req.method === 'HEAD' ? undefined : Buffer.from(image.bytes));
             }
+            if (pathname === '/api/mobile/session') {
+                if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed.');
+                if (req.headers.authorization !== undefined || auth.cookieFor(req) !== undefined) throw new HttpError(401, 'Create a mobile session without browser credentials.');
+                const body = await readJson(req);
+                if (Object.keys(body).length) throw new HttpError(422, 'This action does not accept account details.');
+                const result = await auth.createMobileSession(req);
+                return json(res, 201, {token: result.token, state: await snapshotAsync(db, result.browser.ownerId, await auth.authState(result.browser))});
+            }
+            if (pathname.startsWith('/api/mobile/')) {
+                const browserRoute = pathname === '/api/mobile/auth/approve' || /^\/api\/mobile\/auth\/requests\/[a-f0-9]{64}$/.test(pathname);
+                const deviceRoute = ['/api/mobile/auth/start', '/api/mobile/auth/claim'].includes(pathname);
+                if (!browserRoute && !deviceRoute) throw new HttpError(404, 'Mobile API route not found.');
+                if (req.method !== (pathname.startsWith('/api/mobile/auth/requests/') ? 'GET' : 'POST')) throw new HttpError(405, 'Method not allowed.');
+                if (browserRoute && req.headers.authorization !== undefined) throw new HttpError(403, 'Open this action in your signed-in browser.');
+                if (deviceRoute && req.headers.authorization === undefined) throw new HttpError(401, 'A mobile session is required.');
+                if (pathname.startsWith('/api/mobile/auth/requests/')) return json(res, 200, await auth.mobileStatus(req, pathname));
+            }
             const browser = await auth.sessionFor(req, res);
             const expectedAccount = req.headers['x-account-id'];
             if (expectedAccount !== undefined && expectedAccount !== (browser.userId || 'guest')) {
@@ -264,9 +325,11 @@ export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, d
             if (pathname === '/api/admin' || pathname.startsWith('/api/admin/')) return await handleAdmin({ req, res, pathname, db, auth, browser, readJson, readBody, json, adminUserIds, adminGoogleEmails, productImages, onProductChanged: (id, tx) => catalogSearch.queueProduct(id, tx) });
             const sessionId = browser.ownerId;
             const state = async () => snapshotAsync(db, browser.ownerId, await auth.authState(browser));
-            const done = async (extra = {}, status = 200) => json(res, status, { state: await state(), ...extra });
+            const done = async (extra = {}, status = 200) => json(res, status, { state: await state(), ...(auth.rotationToken(browser) ? {token: auth.rotationToken(browser)} : {}), ...extra });
             if (req.method === 'GET' && pathname === '/api/bootstrap')
                 return json(res, 200, await state());
+            const mobileResult = await auth.handleMobile(req, pathname, res, browser, readJson);
+            if (mobileResult) return mobileResult.state ? await done() : json(res, mobileResult.status || 200, mobileResult.data);
             const authResult = await auth.handle(req, pathname, res, browser, readJson);
             if (authResult)
                 return authResult.state ? await done() : json(res, 200, authResult);

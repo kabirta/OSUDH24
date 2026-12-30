@@ -49,8 +49,10 @@ export const postgresSchema = `
   );
   CREATE TABLE IF NOT EXISTS browser_sessions (
     id TEXT PRIMARY KEY, owner_id INTEGER NOT NULL REFERENCES sessions(id),
-    user_id TEXT REFERENCES users(id), token_hash TEXT NOT NULL UNIQUE, expires_at BIGINT NOT NULL
+    user_id TEXT REFERENCES users(id), token_hash TEXT NOT NULL UNIQUE, expires_at BIGINT NOT NULL,
+    transport TEXT NOT NULL DEFAULT 'cookie' CHECK(transport IN ('cookie','bearer'))
   );
+  ALTER TABLE browser_sessions ADD COLUMN IF NOT EXISTS transport TEXT NOT NULL DEFAULT 'cookie' CHECK(transport IN ('cookie','bearer'));
   CREATE TABLE IF NOT EXISTS otp_challenges (
     id TEXT PRIMARY KEY, browser_id TEXT NOT NULL REFERENCES browser_sessions(id) ON DELETE CASCADE,
     mobile TEXT NOT NULL, mode TEXT NOT NULL CHECK(mode IN ('login','link')),
@@ -68,5 +70,17 @@ export const postgresSchema = `
     status TEXT NOT NULL CHECK(status IN ('verifying','consumed','failed'))
   );
   CREATE INDEX IF NOT EXISTS widget_token_expiry ON widget_token_uses(expires_at);
+  CREATE TABLE IF NOT EXISTS mobile_login_requests (
+    id_hash TEXT PRIMARY KEY, origin_browser_id TEXT NOT NULL,
+    origin_owner_id INTEGER NOT NULL REFERENCES sessions(id),
+    display_code TEXT NOT NULL, provider TEXT CHECK(provider IN ('google','mobile')),
+    created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('pending','approved','claimed','cancelled')),
+    approved_user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+    approved_browser_id TEXT, approved_at BIGINT, claimed_at BIGINT
+  );
+  CREATE INDEX IF NOT EXISTS mobile_login_expiry ON mobile_login_requests(expires_at);
+  ALTER TABLE mobile_login_requests ADD COLUMN IF NOT EXISTS provider TEXT CHECK(provider IN ('google','mobile'));
+  CREATE INDEX IF NOT EXISTS mobile_login_origin ON mobile_login_requests(origin_browser_id);
   CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY);
 `;

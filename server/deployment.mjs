@@ -1,4 +1,5 @@
 import { isIP } from 'node:net';
+import {validateMobileConfig} from './mobile-config.mjs';
 
 export function deploymentOptions(env = process.env) {
   const vercel = env.VERCEL === '1';
@@ -20,6 +21,17 @@ export function deploymentOptions(env = process.env) {
     }
     if (!origins.size) throw new Error('The public application origin is not configured.');
   }
+  const mobile = validateMobileConfig({
+    mobileWebOrigin: env.MOBILE_WEB_ORIGIN,
+    mobileCorsOrigins: (env.MOBILE_CORS_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean),
+    allowedDevHosts: (env.DEV_API_HOSTS || '').split(',').map(value => value.trim()).filter(Boolean),
+    production,
+  });
+  const listenHost = env.DEV_API_BIND || '127.0.0.1';
+  if (!['127.0.0.1', '0.0.0.0'].includes(listenHost) || production && env.DEV_API_BIND
+    || listenHost === '0.0.0.0' && !mobile.allowedDevHosts.length) {
+    throw new Error('DEV_API_BIND may enable 0.0.0.0 only with explicit development LAN hosts.');
+  }
   return {
     databaseUrl: env.DATABASE_URL,
     allowedOrigins: [...origins],
@@ -27,6 +39,8 @@ export function deploymentOptions(env = process.env) {
     trustedClientIpHeader: vercel ? 'x-vercel-forwarded-for' : null,
     serveFrontend: !vercel,
     enforcePostgres: vercel,
+    ...mobile,
+    listenHost,
   };
 }
 

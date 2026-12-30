@@ -219,5 +219,15 @@ export function useBackend() {
     return () => { authChannel.current = null; channel.close(); };
   }, [actions.refresh, invalidateAuth]);
 
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'visible' && ready.current && pending === 0) void actions.refresh().catch(() => undefined);
+    };
+    const timer = window.setInterval(refresh, 15_000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {window.clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh);};
+  }, [actions.refresh, pending]);
+
   return { state, actions, loading, busy: loading || pending > 0, error };
 }

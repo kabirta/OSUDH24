@@ -11,7 +11,8 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 }
 
 try {
-  const app = createApp({ databasePath: process.env.DATABASE_PATH || 'data/osudh24.sqlite', ...deploymentOptions(process.env) });
+  const options = deploymentOptions(process.env);
+  const app = createApp({ databasePath: process.env.DATABASE_PATH || 'data/osudh24.sqlite', ...options });
   let stopping = false;
   async function shutdown(code) {
     if (stopping) return;
@@ -25,7 +26,7 @@ try {
       : `Could not start the API server: ${error.code || error.message}`);
     await shutdown(1);
   });
-  app.server.listen(port, '127.0.0.1', () => console.log(`Osudh24 API ready at http://127.0.0.1:${port}`));
+  app.server.listen(port, options.listenHost, () => console.log(`Osudh24 API ready on port ${port}${options.listenHost === '0.0.0.0' ? ' (configured development LAN access)' : ''}`));
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, async () => {
     await shutdown(0);
   });

@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { AuthPanel } from '@/components/auth';
+import {isMobileLoginPage, MobileLoginPage} from '@/components/mobile-login';
 import { Commerce } from '@/components/commerce';
 import { Doctors } from '@/components/doctors';
 import { LocationPicker } from '@/components/location-picker';
@@ -278,6 +279,8 @@ function App() {
   const cartSubtotal = cartProducts.reduce((sum, product) => sum + Math.round((product.price || 0) * 100) * cart[product.id], 0) / 100;
   const landing = !catalogOpen;
   const CatalogTitle = landing ? 'h2' : 'h1';
+
+  if (isMobileLoginPage()) return <MobileLoginPage state={state} actions={actions} loading={loading} busy={busy} error={error} />;
 
   return (
     <div className="storefront min-h-screen flex flex-col bg-white text-[#122038]">

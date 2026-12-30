@@ -62,7 +62,8 @@ export function openDatabase(databasePath) {
       owner_id INTEGER NOT NULL REFERENCES sessions(id),
       user_id TEXT REFERENCES users(id),
       token_hash TEXT NOT NULL UNIQUE,
-      expires_at INTEGER NOT NULL
+      expires_at INTEGER NOT NULL,
+      transport TEXT NOT NULL DEFAULT 'cookie' CHECK(transport IN ('cookie','bearer'))
     );
     CREATE TABLE IF NOT EXISTS otp_challenges (
       id TEXT PRIMARY KEY,
@@ -83,8 +84,25 @@ export function openDatabase(databasePath) {
       status TEXT NOT NULL CHECK(status IN ('verifying','consumed','failed'))
     );
     CREATE INDEX IF NOT EXISTS widget_token_expiry ON widget_token_uses(expires_at);
+    CREATE TABLE IF NOT EXISTS mobile_login_requests (
+      id_hash TEXT PRIMARY KEY, origin_browser_id TEXT NOT NULL,
+      origin_owner_id INTEGER NOT NULL REFERENCES sessions(id),
+      display_code TEXT NOT NULL, provider TEXT CHECK(provider IN ('google','mobile')),
+      created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+      status TEXT NOT NULL CHECK(status IN ('pending','approved','claimed','cancelled')),
+      approved_user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+      approved_browser_id TEXT, approved_at INTEGER, claimed_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS mobile_login_expiry ON mobile_login_requests(expires_at);
+    CREATE INDEX IF NOT EXISTS mobile_login_origin ON mobile_login_requests(origin_browser_id);
     CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY);
   `);
+  if (!db.prepare('PRAGMA table_info(browser_sessions)').all().some(column => column.name === 'transport')) {
+    db.exec("ALTER TABLE browser_sessions ADD COLUMN transport TEXT NOT NULL DEFAULT 'cookie' CHECK(transport IN ('cookie','bearer'))");
+  }
+  if (!db.prepare('PRAGMA table_info(mobile_login_requests)').all().some(column => column.name === 'provider')) {
+    db.exec("ALTER TABLE mobile_login_requests ADD COLUMN provider TEXT CHECK(provider IN ('google','mobile'))");
+  }
   const seedProduct = db.prepare('INSERT OR IGNORE INTO products(id,data) VALUES (?,?)');
   const seedDoctor = db.prepare('INSERT OR IGNORE INTO doctors(id,data) VALUES (?,?)');
   transaction(db, () => {
