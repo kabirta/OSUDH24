@@ -86,6 +86,21 @@ function matches(product, {brand, category}) {
     && (!category || (typeof product.type === 'string' && folded(catalogSearchCategory(product.type)) === folded(category)));
 }
 
+export async function acknowledgeCatalogRows(db, rows) {
+  if (!rows.length) return;
+  await db.transaction(async tx => {
+    if (tx.dialect === 'postgres') {
+      await tx.prepare(`UPDATE catalog_search_documents AS documents SET pending = 0
+        FROM jsonb_to_recordset(?::jsonb) AS receipts(product_id INTEGER,revision INTEGER)
+        WHERE documents.product_id = receipts.product_id AND documents.revision = receipts.revision`)
+        .run(JSON.stringify(rows.map(row => ({product_id: Number(row.id), revision: Number(row.revision)}))));
+      return;
+    }
+    const acknowledge = tx.prepare('UPDATE catalog_search_documents SET pending = 0 WHERE product_id = ? AND revision = ?');
+    for (const row of rows) await acknowledge.run(row.id, row.revision);
+  });
+}
+
 /** The database owns product details and revision history; Elasticsearch owns ranking only. */
 export async function createCatalogSearch({db, engine}) {
   await db.transaction(async tx => {
@@ -140,13 +155,6 @@ export async function createCatalogSearch({db, engine}) {
     try {return await preparing;} finally {preparing = undefined;}
   }
 
-  async function acknowledgeRows(rows) {
-    await db.transaction(async tx => {
-      const acknowledge = tx.prepare('UPDATE catalog_search_documents SET pending = 0 WHERE product_id = ? AND revision = ?');
-      for (const row of rows) await acknowledge.run(row.id, row.revision);
-    });
-  }
-
   async function flushBatch({refresh = true, afterId = 0, deferAcknowledgement = false, batchSize = BATCH_SIZE} = {}) {
     const rows = await db.prepare(`SELECT d.product_id AS id,d.revision,p.data
       FROM catalog_search_documents d LEFT JOIN products p ON p.id = d.product_id
@@ -161,7 +169,7 @@ export async function createCatalogSearch({db, engine}) {
     // An all-or-retry batch: failed/partial provider writes stay pending. External
     // versions make retries safe, and the revision check preserves newer edits.
     const counts = await engine.upsertProducts(documents, {refresh});
-    if (!deferAcknowledgement) await acknowledgeRows(rows);
+    if (!deferAcknowledgement) await acknowledgeCatalogRows(db, rows);
     return {processed: rows.length, indexed: counts?.indexed || 0, deleted: counts?.deleted || 0, stale: counts?.stale || 0,
       ...(deferAcknowledgement ? {receipts: rows.map(row => ({id: row.id, revision: row.revision})), lastId: Number(rows.at(-1).id)} : {})};
   }
@@ -244,7 +252,7 @@ export async function createCatalogSearch({db, engine}) {
       // Bulk writes are durable before becoming searchable. Keep their outbox
       // receipts pending until the single index-scoped refresh succeeds.
       await engine.refresh();
-      for (const batch of receipts) await acknowledgeRows(batch);
+      for (const batch of receipts) await acknowledgeCatalogRows(db, batch);
       const pending = Number((await db.prepare('SELECT COUNT(*) AS count FROM catalog_search_documents WHERE pending = 1').get()).count);
       return {...summary, pending, complete: pending === 0};
     } catch (error) {
