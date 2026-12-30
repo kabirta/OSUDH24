@@ -4,13 +4,6 @@ import {Check, LoaderCircle, MapPin} from 'lucide-react';
 import {locateDeliveryAddress} from '@/lib/current-location';
 import {deliveryEligibility, WEST_BENGAL_ONLY_MESSAGE} from '../../shared/delivery-region.mjs';
 
-const SAMPLE_WB_PINS = [
-  {pin: '700001', label: 'Kolkata'},
-  {pin: '711101', label: 'Howrah'},
-  {pin: '734001', label: 'Siliguri'},
-  {pin: '713201', label: 'Durgapur'},
-] as const;
-
 interface Props {
   initialPin: string;
   busy: boolean;
@@ -79,7 +72,7 @@ export function LocationPicker({initialPin, busy, onSave, onSaved, active = true
 
   function editPin(value: string) {
     if (save.current || busy || !boundary.current.enabled) return;
-    // Manual entry and example selection take priority over a pending GPS fix.
+    // Manual entry takes priority over a pending GPS fix.
     cancelLookup();
     setSaveError('');
     setPin(value.replace(/\D/g, '').slice(0, 6));
@@ -108,8 +101,8 @@ export function LocationPicker({initialPin, busy, onSave, onSaved, active = true
       if (detectedPin) setPin(detectedPin);
       setResult({
         message: detectedPin
-          ? `PIN ${detectedPin} added. Review it below, then select Check & save PIN to confirm.`
-          : 'We found your area but could not confirm a PIN. Your PIN has not changed. Enter it manually or choose a PIN below.',
+          ? `PIN ${detectedPin} found. Review it, then save.`
+          : 'PIN not found. Enter it manually.',
         area: [...new Set([found.address?.trim(), found.city?.trim()].filter(Boolean))].join(', '),
         approximate: found.accuracy > 200,
       });
@@ -154,17 +147,9 @@ export function LocationPicker({initialPin, busy, onSave, onSaved, active = true
 
   return (
     <div className="location-picker">
-      <h2>Check your delivery PIN</h2>
-      <p>
-        Demo checkout accepts 1,131 verified West Bengal PIN codes. Use your current
-        location or enter a 6-digit PIN below to check availability. No delivery takes place.
-      </p>
+      <h2>Delivery PIN</h2>
+      <p>West Bengal only.</p>
       <div className="address-locator">
-        <div className="address-locator-heading"><b>Find your delivery PIN</b></div>
-        <p>
-          With your permission, your current location and IP are sent to BigDataCloud
-          to find your area and improve its location data. You can also enter your PIN manually.
-        </p>
         <div className="address-locator-actions">
           <button
             type="button"
@@ -172,33 +157,30 @@ export function LocationPicker({initialPin, busy, onSave, onSaved, active = true
             disabled={disabled || locating}
             onClick={() => void useCurrentLocation()}
           >
-            {locating && <LoaderCircle size={16} className="address-locate-spinner" />}
+            {locating ? <LoaderCircle size={16} className="address-locate-spinner" /> : <MapPin size={16} />}
             {locating ? 'Finding your PIN…' : 'Use current location'}
           </button>
           {locating && <button type="button" className="address-locate-cancel" onClick={cancelLookup}>Cancel</button>}
         </div>
-        {locating && <p className="address-location-status" role="status">Allow location access if your browser asks. You can cancel or enter a PIN manually.</p>}
+        <details className="location-privacy">
+          <summary>Shares location &amp; IP with BigDataCloud</summary>
+          <p>
+            With your permission, BigDataCloud uses your GPS coordinates and IP address
+            to find your area and improve its location data. You can enter your PIN manually instead.
+          </p>
+          <a className="address-location-provider" href="https://www.bigdatacloud.com/docs/free-api/free-reverse-geocode-to-city-api" target="_blank" rel="noopener noreferrer">About BigDataCloud</a>
+        </details>
+        {locating && <p className="address-location-status" role="status">Allow location access in your browser.</p>}
         {lookupError && <p className="address-location-error" role="alert">{lookupError}</p>}
         {result && <div className="address-location-result" role="status">
           <p><Check size={15} /><span>{result.message}</span></p>
           {result.area && <p className="address-detected-area"><MapPin size={14} /><span className="min-w-0 break-words">Detected area: {result.area}</span></p>}
-          {result.approximate && <p>This location is approximate. Check the detected area and PIN carefully.</p>}
+          {result.approximate && <p>Approximate location. Please check the area and PIN.</p>}
         </div>}
-        <a className="address-location-provider" href="https://www.bigdatacloud.com/docs/free-api/free-reverse-geocode-to-city-api" target="_blank" rel="noopener noreferrer">Location lookup by BigDataCloud</a>
       </div>
-      <div className="flex flex-wrap gap-2 mb-4">
-        {SAMPLE_WB_PINS.map(item => (
-          <button
-            key={item.pin}
-            type="button"
-            disabled={disabled}
-            onClick={() => editPin(item.pin)}
-            className="rounded-lg border border-slate-200 bg-slate-50 hover:border-[#1e40af] hover:text-[#1e40af] px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors duration-150"
-          >{item.pin} · {item.label}</button>
-        ))}
-      </div>
+      <div className="location-divider" aria-hidden="true">or</div>
       <form onSubmit={event => void savePin(event)} aria-busy={saving}>
-        <label htmlFor={inputId}>Delivery PIN code</label>
+        <label htmlFor={inputId}>PIN code</label>
         <input
           id={inputId}
           required
@@ -207,24 +189,25 @@ export function LocationPicker({initialPin, busy, onSave, onSaved, active = true
           inputMode="numeric"
           autoComplete="postal-code"
           aria-label="Delivery PIN code"
-          placeholder="Enter 6-digit West Bengal PIN code"
+          placeholder="6-digit PIN"
           value={pin}
           disabled={disabled}
           onChange={event => editPin(event.target.value)}
-          aria-describedby="location-delivery-status"
+          aria-describedby={pin.length === 6 ? 'location-delivery-status' : undefined}
           aria-invalid={pin.length === 6 ? !eligibility.available : undefined}
         />
-        <p
+        {pin.length === 6 && <p
           id="location-delivery-status"
           role="status"
           aria-live="polite"
-          className={`text-sm font-medium ${pin.length === 6 ? eligibility.available ? 'text-[#0f8d45]' : 'text-red-600' : 'text-slate-500'}`}
-        >{eligibility.message}</p>
+          className={`text-sm font-medium ${eligibility.available ? 'text-[#0f8d45]' : 'text-red-600'}`}
+        >{eligibility.available ? 'This PIN is available.' : eligibility.message}</p>}
         {saveError && <p className="text-sm text-red-600" role="alert">{saveError}</p>}
         <button type="submit" className="primary w-full" disabled={disabled || locating || !eligibility.available}>
-          {saving ? 'Saving PIN…' : 'Check & save PIN'}
+          {saving ? 'Saving…' : 'Save PIN'}
         </button>
       </form>
+      <p className="location-demo-note">Demo checkout · No deliveries</p>
     </div>
   );
 }

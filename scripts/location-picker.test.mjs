@@ -178,17 +178,15 @@ test('permission and outside-state errors leave manual entry available', async (
   }
 });
 
-test('typing or selecting an example PIN cancels lookup and defeats a late response', async () => {
-  for (const choose of [h => h.type('734101'), h => h.click(/713201.*Durgapur/)]) {
-    const h = harness(); h.click(/^Use current location$/i);
-    choose(h);
-    const manualPin = h.value();
-    assert.equal(h.requests[0].signal.aborted, true);
-    h.requests[0].resolve(located); await h.flush();
-    assert.equal(h.value(), manualPin);
-    assert.equal(h.saves.length, 0);
-    assert.equal(h.submit().props.disabled, false);
-  }
+test('typing a PIN cancels lookup and defeats a late response', async () => {
+  const h = harness(); h.click(/^Use current location$/i);
+  h.type('734101');
+  const manualPin = h.value();
+  assert.equal(h.requests[0].signal.aborted, true);
+  h.requests[0].resolve(located); await h.flush();
+  assert.equal(h.value(), manualPin);
+  assert.equal(h.saves.length, 0);
+  assert.equal(h.submit().props.disabled, false);
 });
 
 test('duplicate clicks and an immediate form submit cannot start overlapping operations', async () => {

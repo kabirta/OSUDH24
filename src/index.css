@@ -1161,6 +1161,54 @@ button:disabled {
   font-size: 13px;
   font-weight: 500;
 }
+.location-picker .address-locator {
+  background: transparent;
+  padding: 0;
+  margin: 20px 0 0;
+}
+.location-picker .address-locate-button {
+  flex: 1;
+  font-size: 14px;
+}
+.location-privacy {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.location-privacy summary {
+  cursor: pointer;
+}
+.location-privacy summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.location-privacy p {
+  margin: 8px 0 0;
+}
+.location-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.location-divider::before,
+.location-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.location-picker form {
+  gap: 10px;
+}
+.location-picker .location-demo-note {
+  margin: 12px 0 0;
+  text-align: center;
+  font-size: 12px;
+}
 
 @media (max-width: 540px) {
   .modal form input:not([type='checkbox']),
