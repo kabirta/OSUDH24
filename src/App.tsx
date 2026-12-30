@@ -60,35 +60,28 @@ const CATEGORIES = [
   },
 ] as const;
 
-const QUICK_SEARCH_CHIPS = [
-  { label: 'Daily Multivitamin', term: 'Multivitamin' },
-  { label: 'BP Monitor', term: 'blood pressure' },
-  { label: 'Gentle Cleanser', term: 'cleanser' },
-  { label: 'Aloe Vera Gel', term: 'aloe' },
-] as const;
-
 const FAQS = [
   [
-    'How do I order with a prescription?',
-    'Select Upload prescription and choose a clear JPG, PNG or PDF up to 10 MB. Your file is saved to your local Osudh24 service and is available in your profile. Pharmacist review and live ordering are not available yet.',
+    'How do I upload a prescription?',
+    'Upload a JPG, PNG or PDF up to 10 MB. Find saved files in your profile. Pharmacist review and live ordering are not available yet.',
   ],
   [
-    'Is Osudh24 available in my location?',
-    'Demo checkout accepts the 1,131 verified West Bengal PINs in our postal directory. Enter your 6-digit delivery PIN code in the header location selector to check availability. Your delivery-address PIN is checked again at checkout. No payment or delivery takes place.',
+    'Where is delivery available?',
+    'Check a West Bengal PIN using the location selector. Checkout is a demo; no payment or delivery takes place.',
   ],
   [
-    'Is there a free delivery threshold or welcome coupon?',
-    'Demo delivery is free when the subtotal after discounts is ₹499 or more. You can also apply code WELCOME10 in your cart for 10% off your demo order.',
+    'What offers can I try?',
+    'Use WELCOME10 for 10% off a demo order. Demo delivery is free from ₹499 after discounts.',
   ],
   [
-    'Can I buy prescription medicines without a prescription?',
-    'Medicines that require a prescription will require a valid prescription and pharmacist review. This website is currently a design preview and does not dispense medicines.',
+    'Can I order prescription medicines?',
+    'This preview does not dispense medicines. Prescription medicines require a valid prescription and pharmacist review.',
   ],
 ] as const;
 
 function App() {
   const { state, actions, loading, busy, error } = useBackend();
-  const { products, doctors, availability, profile, cart } = state;
+  const { products, doctors, profile, cart } = state;
   const reduced = useReducedMotion();
 
   const [query, setQuery] = useState('');
@@ -109,7 +102,6 @@ function App() {
   const [couponPrefill, setCouponPrefill] = useState('');
   const [selectedDoctor, setSelectedDoctor] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState('');
-  const [pickedSlots, setPickedSlots] = useState<Record<string, string>>({});
 
   const fileInput = useRef<HTMLInputElement>(null);
   const locationGenerationRef = useRef(0);
@@ -163,13 +155,6 @@ function App() {
     document.getElementById('essentials')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const quickFind = (term: string) => {
-    setFilter('All');
-    setBrand('');
-    setQuery(term);
-    document.getElementById('essentials')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
   const browseBrands = () => {
     const directory = document.getElementById('brand-directory');
     if (directory instanceof HTMLDetailsElement) directory.open = true;
@@ -198,16 +183,7 @@ function App() {
     }
   };
 
-  const displayCategory = (type: string) =>
-    type === 'Ayurveda & wellness' ? 'Skin & personal care' : type;
-
   const visibleProducts = catalogSearch.result?.products || [];
-
-  const firstAvailableDate = availability.dates[0] || '';
-  const isSlotBooked = (doctorId: string, slot: string) =>
-    availability.booked.some(
-      b => b.doctorId === doctorId && b.date === firstAvailableDate && b.time === slot,
-    );
 
   return (
     <div className="storefront min-h-screen flex flex-col bg-white text-[#122038]">
@@ -216,7 +192,7 @@ function App() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-[13px] font-medium">
           <div className="flex items-center gap-2">
             <span>
-              Free WB demo delivery from <strong className="font-semibold">₹499 after discounts</strong>
+              West Bengal <span className="store-announcement-demo">Demo checkout</span>
             </span>
           </div>
           <button
@@ -224,7 +200,7 @@ function App() {
             onClick={handleBannerCoupon}
             className="store-offer-link"
           >
-            <span>Use code WELCOME10 for 10% OFF</span>
+            <span>WELCOME10: 10% off</span>
           </button>
         </div>
       </div>
@@ -375,29 +351,7 @@ function App() {
               }
               className="h-full inline-flex items-center whitespace-nowrap border-b-2 border-transparent hover:text-[#1e40af] transition"
             >
-              Consult Doctors
-            </button>
-            <button
-              type="button"
-              onClick={() => browse('Diabetes care')}
-              className={`h-full inline-flex items-center whitespace-nowrap border-b-2 transition ${
-                filter === 'Diabetes care'
-                  ? 'border-[#1e40af] text-[#1e40af] font-semibold'
-                  : 'border-transparent hover:text-[#1e40af]'
-              }`}
-            >
-              Diabetes Care
-            </button>
-            <button
-              type="button"
-              onClick={() => browse('Health devices')}
-              className={`h-full inline-flex items-center whitespace-nowrap border-b-2 transition ${
-                filter === 'Health devices'
-                  ? 'border-[#1e40af] text-[#1e40af] font-semibold'
-                  : 'border-transparent hover:text-[#1e40af]'
-              }`}
-            >
-              Health Devices
+              Doctors
             </button>
             <button
               type="button"
@@ -406,7 +360,7 @@ function App() {
               }
               className="h-full hidden sm:inline-flex items-center whitespace-nowrap border-b-2 border-transparent hover:text-[#1e40af] transition"
             >
-              About Osudh24
+              About
             </button>
             <button
               type="button"
@@ -445,28 +399,13 @@ function App() {
               {/* Left Copy Column */}
               <div className="lg:col-span-6">
                 <h1>
-                  Find medicines by<br />
-                  name or composition.
+                  Medicines &amp;<br />
+                  <span>everyday care.</span>
                 </h1>
 
                 <p className="store-hero-copy">
-                  Browse product details and prices, or keep your prescriptions
-                  in your Osudh24 profile.
+                  Search by name, brand or composition.
                 </p>
-
-                {/* Quick Search Chips */}
-                <div className="store-popular">
-                  {QUICK_SEARCH_CHIPS.map(chip => (
-                    <button
-                      key={chip.label}
-                      type="button"
-                      onClick={() => quickFind(chip.term)}
-                      className="store-search-link"
-                    >
-                      {chip.label}
-                    </button>
-                  ))}
-                </div>
 
                 {/* Primary Hero CTAs */}
                 <div className="store-hero-actions">
@@ -475,7 +414,7 @@ function App() {
                     onClick={() => browse('All')}
                     className="store-button store-button-primary"
                   >
-                    <span>Browse medicines</span>
+                    <span>Shop medicines</span>
                   </button>
                   <button
                     type="button"
@@ -501,103 +440,6 @@ function App() {
               </div>
             </div>
 
-            {/* 4. Quick Action Cards (4-Column Strip) */}
-            <div className="store-quick-actions">
-              <button
-                type="button"
-                onClick={() => browse('All')}
-                className="store-quick-action"
-              >
-                <span className="min-w-0 flex-1">
-                  <b className="block text-sm font-semibold text-[#122038]">Browse products</b>
-                  <small className="block text-xs text-slate-500 mt-0.5">
-                    Prices and product details
-                  </small>
-                </span>
-                <ChevronDown size={16} className="-rotate-90" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPanel('prescription')}
-                className="store-quick-action"
-              >
-                <span className="min-w-0 flex-1">
-                  <b className="block text-sm font-semibold text-[#122038]">Upload Prescription</b>
-                  <small className="block text-xs text-slate-500 mt-0.5">
-                    JPG, PNG or PDF, up to 10 MB
-                  </small>
-                </span>
-                <ChevronDown size={16} className="-rotate-90" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  document.getElementById('doctors')?.scrollIntoView({ behavior: 'smooth' })
-                }
-                className="store-quick-action"
-              >
-                <span className="min-w-0 flex-1">
-                  <b className="block text-sm font-semibold text-[#122038]">Consult Doctors</b>
-                  <small className="block text-xs text-slate-500 mt-0.5">
-                    Fictional profiles, demo slots in IST
-                  </small>
-                </span>
-                <ChevronDown size={16} className="-rotate-90" />
-              </button>
-
-              <button
-                type="button"
-                onClick={openLocationModal}
-                className="store-quick-action"
-              >
-                <span className="min-w-0 flex-1">
-                  <b className="block text-sm font-semibold text-[#122038]">Check Delivery PIN</b>
-                  <small className="block text-xs text-slate-500 mt-0.5">
-                    {state.locationPin ? `Saved: ${state.locationPin}` : '1,131 WB PINs'}
-                  </small>
-                </span>
-                <ChevronDown size={16} className="-rotate-90" />
-              </button>
-            </div>
-          </div>
-        </section>
-
-        {/* 5. Shop by Health Category */}
-        <section className="store-categories">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="store-section-heading">
-              <div>
-                <h2 className="text-xl text-[#122038]">
-                  Shop by category
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => browse('All')}
-                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1e40af] hover:underline shrink-0"
-              >
-                <span>All products</span>
-              </button>
-            </div>
-
-            <div className="store-category-list">
-              {CATEGORIES.map(cat => {
-                const active = filter === cat.name;
-                return (
-                  <button
-                    key={cat.name}
-                    type="button"
-                    onClick={() => browse(cat.name)}
-                    className="store-category"
-                    aria-pressed={active}
-                  >
-                    {cat.short}
-                  </button>
-                );
-              })}
-            </div>
           </div>
         </section>
 
@@ -610,36 +452,36 @@ function App() {
             <div className="store-catalog-heading">
               <div>
                 <h2>
-                  Medicines &amp; wellness
+                  Browse products
                 </h2>
               </div>
               <p>
-                Catalog reference · Demo ordering only
+                Includes Tata 1mg references. Demo orders only.
               </p>
             </div>
 
             {/* Category Filter Pills */}
             <div className="store-filters no-scrollbar" aria-label="Filter products by category">
-              {['All', ...CATEGORIES.map(c => c.name)].map(catName => {
-                const selected = filter === catName;
+              {[{name: 'All', short: 'All'}, ...CATEGORIES].map(category => {
+                const selected = filter === category.name;
                 return (
                   <button
-                    key={catName}
+                    key={category.name}
                     type="button"
-                    onClick={() => setFilter(catName)}
+                    onClick={() => setFilter(category.name)}
                     className="store-filter"
                     aria-pressed={selected}
                   >
-                    {catName === 'All' ? 'All essentials' : catName}
+                    {category.short}
                   </button>
                 );
               })}
             </div>
 
-            <div id="brands" className="scroll-mt-44 mb-6">
+            <div id="brands" className="store-brand-directory scroll-mt-44">
               <BrandDirectory key={brandDirectoryKey} {...brandDirectoryState} query={brandQuery} onQuery={setBrandQuery} selected={brand} onSelect={setBrand} onRetry={brandDirectory.retry} onLoadMore={brandDirectory.loadMore} />
             </div>
-            <SearchFeedback query={query} result={catalogSearch.result} loading={catalogSearch.loading} error={catalogSearch.error} onRetry={catalogSearch.retry} onSuggestion={setQuery} />
+            <SearchFeedback query={query} result={query.trim() ? catalogSearch.result : null} loading={catalogSearch.loading} error={catalogSearch.error} onRetry={catalogSearch.retry} onSuggestion={setQuery} />
             {query.trim() && (
               <div className="mb-5 flex items-center gap-3 text-sm text-slate-600">
                 <button
@@ -673,19 +515,13 @@ function App() {
                           <button type="button" className="w-full h-full block" aria-label={`View ${product.name} details and images`} onClick={() => setSelectedProduct(product)}><ProductVisual product={product} /></button>
                         </div>
 
-                        <div className="store-product-category">
-                          {displayCategory(product.type)}
-                        </div>
                         <h3>
                           <button type="button" className="store-product-title" onClick={() => setSelectedProduct(product)}>{product.name}</button>
                         </h3>
                         <p className="mt-1 text-[13px] text-slate-500">{product.size}</p>
                         {product.brand && <button type="button" onClick={() => setBrand(product.brand || '')} className="store-product-brand mt-2 text-xs font-semibold text-[#1e40af] hover:underline">{product.brand}</button>}
-                        {!!product.composition?.length && <p className="store-product-composition">{product.composition.join(' + ')}</p>}
-                        {product.manufacturer && <p className="mt-1 text-xs text-slate-500">By {product.manufacturer}</p>}
-                        <button type="button" className="catalog-view-details" onClick={() => setSelectedProduct(product)}>View details</button>
-                        {product.source && <p className="catalog-source-caption">Tata 1mg product reference</p>}
-                        {product.orderable === false && <p className="product-stock-pending">Osudh24 stock awaiting review</p>}
+                        {query.trim() && !!product.composition?.length && <p className="store-product-composition">{product.composition.join(' + ')}</p>}
+                        {product.orderable === false && <p className="product-stock-pending">Stock unverified</p>}
                       </div>
 
                       <div className="store-product-footer">
@@ -790,48 +626,26 @@ function App() {
           </div>
         </section>
 
-        {/* 7. Split Feature Row — Prescription Upload + Demo Doctor Profiles */}
+        {/* Prescriptions and demo appointments */}
         <section id="doctors" className="store-service-section">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
               {/* Left Deep Royal Blue Prescription Card */}
               <div className="store-prescription lg:col-span-5">
                 <div className="relative">
-                  <h2>
-                    Keep your prescriptions<br />
-                    in one place.
-                  </h2>
-                  <p>
-                    Save a clear photo or PDF to your profile.
-                    Your files are there when you need them again.
-                  </p>
-
-                  {/* 3-Step Visual Flow */}
-                  <div className="store-prescription-steps">
-                    <div>
-                      <b>1. Upload</b>
-                      <small>JPG, PNG, PDF</small>
-                    </div>
-                    <div>
-                      <b>2. Save</b>
-                      <small>To your profile</small>
-                    </div>
-                    <div>
-                      <b>3. Revisit</b>
-                      <small>View saved files</small>
-                    </div>
-                  </div>
+                  <h2>Your prescriptions</h2>
+                  <p>Save a JPG, PNG or PDF to your profile. Up to 10 MB.</p>
                 </div>
 
-                <div className="relative mt-6 pt-5 border-t border-white/15 flex flex-wrap items-center justify-between gap-3">
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
                   <button
                     type="button"
                     onClick={() => setPanel('prescription')}
-                    className="inline-flex items-center gap-2 rounded-lg bg-white hover:bg-blue-50 text-[#1e40af] px-5 py-3 text-sm font-semibold shadow transition"
+                    className="store-button store-button-secondary"
                   >
                     <span>Upload prescription</span>
                   </button>
-                  <span className="text-xs text-blue-100">Up to 10 MB · Local demo preview</span>
+                  <span className="text-xs text-blue-100">Demo preview</span>
                 </div>
               </div>
 
@@ -841,11 +655,10 @@ function App() {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <h2 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#122038] mt-1">
-                        Demo doctor appointments
+                        Demo appointments
                       </h2>
                       <p className="text-sm text-slate-600 mt-1">
-                        Sample profiles speaking English, Hindi &amp; Bengali · Pick an IST slot to
-                        book a demo visit.
+                        Sample doctors. No real consultations.
                       </p>
                     </div>
                     <button
@@ -859,76 +672,31 @@ function App() {
 
                   {/* Doctors Mini-Cards */}
                   <div className="store-doctor-list mt-5 grid grid-cols-1 sm:grid-cols-2">
-                    {doctors.slice(0, 4).map(doc => {
-                      const chosenSlot = pickedSlots[doc.id] || '';
-                      return (
-                        <article
-                          key={doc.id}
-                          className="store-doctor"
-                        >
-                          <div>
-                            <div className="flex items-center gap-3">
-                              <div className="store-doctor-avatar">
-                                {doc.initials}
-                              </div>
-                              <div className="min-w-0">
-                                <div className="text-xs font-medium text-[#6d28d9]">
-                                  {doc.specialty}
-                                </div>
-                                <h3 className="store-doctor-name text-[15px] font-semibold text-[#122038]">
-                                  {doc.name}
-                                </h3>
-                                <div className="store-doctor-meta">
-                                  <span>{doc.experience} yrs</span><span>{doc.languages}</span>
-                                </div>
-                              </div>
+                    {doctors.slice(0, 2).map(doc => (
+                      <article key={doc.id} className="store-doctor">
+                        <div className="flex items-center gap-3">
+                          <div className="store-doctor-avatar">{doc.initials}</div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-medium text-[#5a6a84]">
+                              {doc.specialty}
                             </div>
-
-                            {availability.times.length > 0 && (
-                              <div className="mt-3 flex flex-wrap gap-1.5">
-                                {availability.times.slice(0, 3).map(slot => {
-                                  const booked = isSlotBooked(doc.id, slot);
-                                  const selected = chosenSlot === slot;
-                                  return (
-                                    <button
-                                      key={slot}
-                                      type="button"
-                                      disabled={booked}
-                                      aria-pressed={selected}
-                                      onClick={() =>
-                                        setPickedSlots(prev => ({ ...prev, [doc.id]: slot }))
-                                      }
-                                      className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
-                                        selected
-                                          ? 'border-[#1e40af] bg-[#eaf1fb] text-[#1e40af]'
-                                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
-                                      }`}
-                                    >
-                                      {slot}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            )}
+                            <h3 className="store-doctor-name text-[15px] font-semibold text-[#122038]">
+                              {doc.name}
+                            </h3>
                           </div>
-
-                          <div className="mt-4 pt-3 border-t border-slate-200/70 flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600">
-                              <strong className="text-sm font-semibold text-[#122038]">
-                                ₹{doc.fee}
-                              </strong>
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => openDoctorBooking(doc.id, chosenSlot)}
-                              className="store-doctor-book"
-                            >
-                              Book Demo Visit
-                            </button>
-                          </div>
-                        </article>
-                      );
-                    })}
+                        </div>
+                        <div className="mt-4 pt-3 border-t border-slate-200/70 flex items-center justify-between gap-2">
+                          <strong className="text-sm font-semibold text-[#122038]">₹{doc.fee}</strong>
+                          <button
+                            type="button"
+                            onClick={() => openDoctorBooking(doc.id)}
+                            className="store-doctor-book"
+                          >
+                            Book demo
+                          </button>
+                        </div>
+                      </article>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -936,107 +704,67 @@ function App() {
           </div>
         </section>
 
-        {/* 8. Care Promise + App Waitlist */}
+        {/* About and app news */}
         <section
           id="about"
           className="store-about"
         >
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-            <div className="store-about-grid grid grid-cols-1 lg:grid-cols-12 gap-8">
-              <div className="lg:col-span-5">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="store-about-grid">
+              <div>
                 <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#122038] mt-1.5 leading-snug">
                   About Osudh24
                 </h2>
                 <p className="mt-3 text-sm sm:text-[15px] text-slate-600 leading-relaxed">
-                  We believe looking after your health should feel simple, readable, and
-                  dependable. That&apos;s the thought behind every part of Osudh24.
+                  Medicines and wellness for West Bengal.
                 </p>
                 <a
                   href="mailto:care@osudh24.in"
                   className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-[#1e40af] hover:underline"
                 >
-                  <span>Write to care@osudh24.in</span>
+                  <span>care@osudh24.in</span>
                   <ArrowUpRight size={16} />
                 </a>
               </div>
 
-              <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-4">
-                {[
-                  {
-                    title: 'Thoughtful at every step',
-                    text: 'A care-first approach built around clarity and everyday health routines.',
-                  },
-                  {
-                    title: 'West Bengal demo coverage',
-                    text: 'Verified PIN coverage across Kolkata, South Bengal & North Bengal.',
-                  },
-                  {
-                    title: 'Real people. Real support.',
-                    text: 'Reach our care team whenever you need guidance on an order.',
-                  },
-                ].map(item => {
-                  return (
-                    <div
-                      key={item.title}
-                      className="store-about-point"
-                    >
-                      <h3 className="text-sm font-semibold text-[#122038]">{item.title}</h3>
-                      <p className="mt-1.5 text-[13px] text-slate-600 leading-relaxed">
-                        {item.text}
-                      </p>
+              <details className="store-news">
+                <summary>App news</summary>
+                <div className="store-news-content">
+                  <p className="text-sm text-slate-600">Get app updates by email. Launch details are still being planned.</p>
+                  <form
+                    onSubmit={async e => {
+                      e.preventDefault();
+                      const form = e.currentTarget;
+                      const email = String(new FormData(form).get('email') || '');
+                      if (
+                        await perform(
+                          () => actions.subscribe(email),
+                          'Your email has been added to the app news list.',
+                        )
+                      ) {
+                        form.reset();
+                      }
+                    }}
+                    className="store-news-form"
+                  >
+                    <div className="store-news-field">
+                      <label htmlFor="app-news-email">Email address for app news</label>
+                      <input
+                        id="app-news-email"
+                        name="email"
+                        type="email"
+                        required
+                        maxLength={254}
+                        disabled={busy}
+                        aria-label="Email address for app news"
+                      />
                     </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* App Waitlist Banner */}
-            <div className="store-news">
-              <div className="relative max-w-xl">
-                <h2 className="mt-2 text-2xl sm:text-3xl font-semibold leading-tight">
-                  Osudh24 app updates
-                </h2>
-                <p className="mt-2 text-sm text-slate-600">
-                  Save your email on the app interest list. App features and launch details are
-                  still being planned.
-                </p>
-              </div>
-              <form
-                onSubmit={async e => {
-                  e.preventDefault();
-                  const form = e.currentTarget;
-                  const email = String(new FormData(form).get('email') || '');
-                  if (
-                    await perform(
-                      () => actions.subscribe(email),
-                      'Your email has been added to the app news list.',
-                    )
-                  ) {
-                    form.reset();
-                  }
-                }}
-                className="store-news-form"
-              >
-                <div className="store-news-field">
-                <label htmlFor="app-news-email">Email address for app news</label>
-                <input
-                  id="app-news-email"
-                  name="email"
-                  type="email"
-                  required
-                  maxLength={254}
-                  disabled={busy}
-                  aria-label="Email address for app news"
-                />
+                    <button type="submit" disabled={busy} className="store-button store-button-primary">
+                      <span>Subscribe</span>
+                    </button>
+                  </form>
                 </div>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="store-button store-button-primary"
-                >
-                  <span>Keep me posted</span>
-                </button>
-              </form>
+              </details>
             </div>
           </div>
         </section>
@@ -1045,7 +773,7 @@ function App() {
         <section id="faq" className="py-12 sm:py-14">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             <h2 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#122038] mt-1 mb-6">
-              Common questions
+              Questions
             </h2>
 
             <div className="divide-y divide-slate-200 border-y border-slate-200">
@@ -1055,7 +783,7 @@ function App() {
                     <span>{question}</span>
                     <Plus
                       size={18}
-                      className="text-[#1e40af] shrink-0 transition-transform duration-200 group-open:rotate-45"
+                      className="text-[#1e40af] shrink-0 transition-transform duration-150 group-open:rotate-45"
                     />
                   </summary>
                   <p className="mt-3 text-sm text-slate-600 leading-relaxed max-w-3xl">{answer}</p>
@@ -1066,10 +794,10 @@ function App() {
         </section>
       </main>
 
-      {/* Modern Footer */}
+      {/* Footer */}
       <footer className="store-footer">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 pb-10 border-b border-slate-800">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pb-6 border-b border-white/15">
             <div>
               <div className="inline-flex rounded-lg bg-white px-3 py-1.5">
                 <img
@@ -1078,9 +806,6 @@ function App() {
                   className="h-9 w-auto object-contain"
                 />
               </div>
-              <p className="mt-3 text-sm text-slate-300 leading-relaxed">
-                Bringing healthcare closer to families across West Bengal.
-              </p>
             </div>
 
             <div className="space-y-2.5 text-sm">
@@ -1091,7 +816,7 @@ function App() {
                   onClick={() => browse('All')}
                   className="hover:text-white transition"
                 >
-                  Medicines &amp; wellness
+                  Medicines
                 </button>
               </div>
               <div>
@@ -1100,7 +825,7 @@ function App() {
                   onClick={() => openDoctorBooking(null, '')}
                   className="hover:text-white transition"
                 >
-                  Consult doctors
+                  Demo appointments
                 </button>
               </div>
               <div>
@@ -1114,13 +839,13 @@ function App() {
               </div>
               <div>
                 <a href="#about" className="hover:text-white transition">
-                  Our approach
+                  About
                 </a>
               </div>
             </div>
 
             <div className="space-y-2.5 text-sm">
-              <h4 className="text-sm font-semibold text-white mb-3">We&apos;re here for you</h4>
+              <h4 className="text-sm font-semibold text-white mb-3">Help</h4>
               <div>
                 <a
                   href="mailto:care@osudh24.in"
@@ -1148,18 +873,11 @@ function App() {
                 </button>
               </div>
             </div>
-
-            <div className="space-y-3 text-sm">
-              <h4 className="text-sm text-white">Delivery coverage</h4>
-              <span className="text-sm text-slate-300">
-                West Bengal PIN directory
-              </span>
-            </div>
           </div>
 
           <div className="store-footer-bottom pt-6 flex flex-wrap items-center justify-between gap-3">
-            <span>© {new Date().getFullYear()} Osudh24 · Osudh24.in</span>
-            <span>Design preview · Sample products &amp; prices · No live orders</span>
+            <span>© {new Date().getFullYear()} Osudh24</span>
+            <span>Demo only. No payments or deliveries.</span>
           </div>
         </div>
       </footer>

@@ -55,6 +55,15 @@ Applied [unslop-ui](https://github.com/felipebasurto/unslop-ui/blob/main/skills/
 
 ## Follow-up items
 
-- Confirm the existing “Real people. Real support.” statement with the business owner. It was retained rather than inventing support availability.
 - Filters still reset after a refresh. Persisting navigation state would be a separate behavior change; medical search text should not be added to URLs by this styling pass.
 - The existing Google text mark was retained. A supplied official provider asset can replace it without drawing a logo from memory.
+
+## Minimal homepage follow-up
+
+- Shortened the hero to “Medicines & everyday care.” with two main actions. Removed duplicate action and category rows; the catalog retains every category filter.
+- Simplified product cards to images, names, pack sizes, brands, prices and stock notices. Composition remains visible during search; complete descriptions, composition, manufacturer and source details remain in product details.
+- Reduced the prescription explanation and doctor preview. All doctors and appointment slots remain available in the booking panel.
+- Removed the generic promise blocks. App news now expands on demand; its email form, submission handler and visible label remain.
+- Shortened FAQs, navigation and footer copy. Demo checkout, stock restrictions, upload limits, privacy, help and contact paths remain.
+- Retained the royal blue and saffron palette. Checked desktop at 1440 pixels and mobile at 375 pixels, with no horizontal page overflow, plus category/brand navigation, loading/empty search, product details, upload access, doctor access and keyboard disclosures.
+- The 38 targeted frontend tests and production build passed.
