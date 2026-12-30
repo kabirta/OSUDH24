@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Activity,
@@ -31,14 +31,33 @@ import { Commerce } from '@/components/commerce';
 import { Doctors } from '@/components/doctors';
 import { LocationPicker } from '@/components/location-picker';
 import { ProductVisual } from '@/components/product-visual';
+import { ProductDetails } from '@/components/product-details';
 import { BrandDirectory, SearchFeedback, SearchPagination } from '@/components/catalog-search';
 import { useBrands, useCatalogSearch } from '@/lib/use-catalog-search';
 import { useBackend } from '@/lib/use-backend';
+import type {Product} from '@/lib/types';
+import {money, productPricing} from '@/lib/product-display';
 
 const FALLBACK_HERO_PHOTO =
   'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=1200&q=85';
 
 const CATEGORIES = [
+  {
+    name: 'Medicines',
+    short: 'Medicines',
+    icon: Pill,
+    bg: 'bg-[#EEF4FF]',
+    border: 'border-[#CADBF7]',
+    iconColor: 'text-[#1E4FA8]',
+  },
+  {
+    name: 'Health & wellness',
+    short: 'Health & Wellness',
+    icon: HeartPulse,
+    bg: 'bg-[#EDF9F2]',
+    border: 'border-[#C8EBD7]',
+    iconColor: 'text-[#0F8C4A]',
+  },
   {
     name: 'Vitamins & supplements',
     short: 'Vitamins & Supplements',
@@ -122,9 +141,12 @@ function App() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('All');
   const [brand, setBrand] = useState('');
-  const catalogVersion = JSON.stringify(products);
+  const [brandQuery, setBrandQuery] = useState('');
+  const catalogVersion = state.catalogVersion ?? JSON.stringify(products);
   const catalogSearch = useCatalogSearch({ query, category: filter, brand, version: catalogVersion });
-  const brandDirectory = useBrands(catalogVersion);
+  const brandDirectory = useBrands(catalogVersion, brandQuery);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const closeProduct = useCallback(() => setSelectedProduct(null), []);
   const [panel, setPanel] = useState<string | null>(null);
   const [authReturn, setAuthReturn] = useState('account');
   const [locationGeneration, setLocationGeneration] = useState(0);
@@ -721,6 +743,7 @@ function App() {
         <motion.section
           id="essentials"
           {...reveal}
+          viewport={{once: true, amount: 0}}
           className="scroll-mt-36 py-12 bg-[#F7FAFD] border-y border-slate-200/75"
         >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -734,7 +757,7 @@ function App() {
                 </h2>
               </div>
               <span className="inline-flex items-center rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-xs font-semibold text-amber-800">
-                Sample wellness collection · Demo prices
+                Catalog reference · Demo ordering only
               </span>
             </div>
 
@@ -760,7 +783,7 @@ function App() {
             </div>
 
             <div id="brands" className="scroll-mt-44 mb-6">
-              <BrandDirectory {...brandDirectory} selected={brand} onSelect={setBrand} onRetry={brandDirectory.retry} />
+              <BrandDirectory {...brandDirectory} query={brandQuery} onQuery={setBrandQuery} selected={brand} onSelect={setBrand} onRetry={brandDirectory.retry} onLoadMore={brandDirectory.loadMore} />
             </div>
             <SearchFeedback query={query} result={catalogSearch.result} loading={catalogSearch.loading} error={catalogSearch.error} onRetry={catalogSearch.retry} onSuggestion={setQuery} />
             {query.trim() && (
@@ -778,11 +801,7 @@ function App() {
             {visibleProducts.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
                 {visibleProducts.map(product => {
-                  const discountPct =
-                    product.old > product.price
-                      ? Math.round((1 - product.price / product.old) * 100)
-                      : 0;
-                  const savings = Math.max(0, product.old - product.price);
+                  const {discountPct, savings, mrpOnly, priceUnavailable} = productPricing(product);
                   const qty = cart[product.id] || 0;
 
                   return (
@@ -797,7 +816,7 @@ function App() {
                               {discountPct}% OFF
                             </span>
                           )}
-                          <ProductVisual product={product} />
+                          <button type="button" className="w-full h-full block" aria-label={`View ${product.name} details and images`} onClick={() => setSelectedProduct(product)}><ProductVisual product={product} /></button>
                         </div>
 
                         <div className="mt-3.5 text-xs font-semibold text-[#1E4FA8]">
@@ -810,23 +829,26 @@ function App() {
                         {product.brand && <button type="button" onClick={() => setBrand(product.brand || '')} className="mt-2 text-xs font-semibold text-[#1E4FA8] hover:underline">{product.brand}</button>}
                         {!!product.composition?.length && <p className="mt-2 text-xs leading-relaxed text-slate-600"><span className="font-semibold">Composition: </span>{product.composition.join(' + ')}</p>}
                         {product.manufacturer && <p className="mt-1 text-xs text-slate-500">By {product.manufacturer}</p>}
+                        <button type="button" className="catalog-view-details" onClick={() => setSelectedProduct(product)}>View details <ArrowRight size={13} /></button>
+                        {product.source && <p className="catalog-source-caption">Tata 1mg product reference</p>}
+                        {product.orderable === false && <p className="product-stock-pending">Osudh24 stock awaiting review</p>}
                       </div>
 
                       <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between gap-2">
                         <div>
                           <div className="flex items-baseline gap-1.5">
                             <strong className="text-lg font-extrabold text-[#0F1E36]">
-                              ₹{product.price.toLocaleString('en-IN')}
+                              {mrpOnly && <span className="text-xs font-medium text-slate-500 mr-1">MRP</span>}{money(product.price)}
                             </strong>
-                            {product.old > product.price && (
+                            {savings > 0 && (
                               <del className="text-xs text-slate-400">
-                                ₹{product.old.toLocaleString('en-IN')}
+                                {money(product.old)}
                               </del>
                             )}
                           </div>
                           {savings > 0 && (
                             <div className="text-xs font-semibold text-[#0F8C4A]">
-                              Save ₹{savings.toLocaleString('en-IN')}
+                              Save {money(savings)}
                             </div>
                           )}
                         </div>
@@ -845,7 +867,7 @@ function App() {
                             <button
                               type="button"
                               aria-label={`Add one ${product.name}`}
-                              disabled={busy || qty >= 99}
+                              disabled={busy || qty >= 99 || product.orderable === false || priceUnavailable}
                               onClick={() => add(product.id, 1)}
                             >
                               <Plus size={14} />
@@ -854,12 +876,12 @@ function App() {
                         ) : (
                           <button
                             type="button"
-                            disabled={busy}
+                            disabled={busy || product.orderable === false || priceUnavailable}
                             onClick={() => add(product.id, 1)}
-                            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1E4FA8] hover:bg-[#173F88] text-white px-4 h-9 text-[13px] font-bold shadow-xs transition"
+                            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1E4FA8] hover:bg-[#173F88] text-white px-4 h-9 text-[13px] font-bold shadow-xs transition disabled:opacity-50 disabled:cursor-not-allowed"
                           >
                             <Plus size={15} />
-                            <span>Add</span>
+                            <span>{product.orderable === false || priceUnavailable ? 'Unavailable' : 'Add'}</span>
                           </button>
                         )}
                       </div>
@@ -877,7 +899,7 @@ function App() {
                   <h3 className="mt-4 text-lg font-bold text-[#0F1E36]">
                     {query.trim()
                       ? 'No matching essentials yet'
-                      : `No sample items listed under ${filter} yet`}
+                      : `No products listed under ${filter} yet`}
                   </h3>
                   <p className="mt-1.5 text-sm text-slate-600">
                     Upload your prescription directly or browse our full wellness catalog.
@@ -1337,6 +1359,7 @@ function App() {
       </footer>
 
       {/* Modals & Right-Side Slide-Over Care Bag Drawer */}
+      {selectedProduct && <ProductDetails key={selectedProduct.id} product={selectedProduct} busy={busy} onClose={closeProduct} onAdd={id => add(id)} />}
       <AnimatePresence>
         {panel && (
           <motion.div

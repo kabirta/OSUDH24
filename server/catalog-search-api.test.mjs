@@ -101,7 +101,7 @@ test('public search routes stay session-free, validate HTTP input, and keep brow
 
   const brands = await request('/api/brands');
   assert.equal(brands.status, 200);
-  assertPublic(brands, ['brands']);
+  assertPublic(brands, ['brands', 'total', 'limit', 'offset']);
   assert.deepEqual(brands.data.brands, [], 'seed products must not acquire invented brand metadata');
   assert.equal(engine.ensures, 0, 'browse and brand routes must not call the unavailable provider');
 
@@ -172,7 +172,7 @@ test('admin metadata edits reach the index while public results use current cata
 
   const brands = await request('/api/brands', {headers: publicHeaders});
   assert.equal(brands.status, 200);
-  assertPublic(brands, ['brands']);
+  assertPublic(brands, ['brands', 'total', 'limit', 'offset']);
   assert.deepEqual(brands.data.brands, [{name: 'Example Test Brand', count: 1}]);
 
   engine.failure = new Error('private-upstream-secret');

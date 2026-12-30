@@ -82,8 +82,8 @@ function publicDocument(product) {
   const numbers = [name, size, ...composition].join(' ');
   return {
     id, name, type, category: catalogSearchCategory(type), size, brand, manufacturer, composition, aliases,
-    price: Number.isSafeInteger(product.price) && product.price >= 0 ? product.price : 0,
-    old: Number.isSafeInteger(product.old) && product.old >= 0 ? product.old : 0,
+    ...(Number.isSafeInteger(product.price) && product.price >= 0 ? {price: product.price} : {}),
+    ...(Number.isSafeInteger(product.old) && product.old >= 0 ? {old: product.old} : {}),
     archived: false,
     searchText: searchText(all),
     numericTokens: numericTokens(numbers),
@@ -288,8 +288,9 @@ export function createElasticsearch({
     try {return await ensuring;} finally {ensuring = undefined;}
   }
 
-  async function upsertProducts(products) {
+  async function upsertProducts(products, {refresh = true} = {}) {
     requireConfigured();
+    if (typeof refresh !== 'boolean') throw new HttpError(422, 'Choose a valid indexing refresh option.');
     if (!Array.isArray(products) || products.length > MAX_BATCH) throw new HttpError(422, `Index up to ${MAX_BATCH} products per batch.`);
     if (!products.length) return {indexed: 0, deleted: 0, stale: 0};
     const operations = products.map(product => {
@@ -305,7 +306,7 @@ export function createElasticsearch({
     });
     const payload = operations.flatMap(operation => operation.lines).join('\n') + '\n';
     if (Buffer.byteLength(payload) > MAX_BULK_BYTES) throw new HttpError(422, 'This indexing batch is too large. Use smaller product batches.');
-    const {data} = await request(`${index}/_bulk?refresh=wait_for`, {method: 'POST', body: payload, ndjson: true});
+    const {data} = await request(`${index}/_bulk?refresh=${refresh ? 'wait_for' : 'false'}`, {method: 'POST', body: payload, ndjson: true});
     if (typeof data.errors !== 'boolean' || !Array.isArray(data.items) || data.items.length !== operations.length) throw unavailable('INVALID_BULK_RESPONSE');
     const counts = {indexed: 0, deleted: 0, stale: 0};
     for (let i = 0; i < operations.length; i += 1) {
@@ -318,6 +319,14 @@ export function createElasticsearch({
       counts[operation.action === 'index' ? 'indexed' : 'deleted'] += 1;
     }
     return counts;
+  }
+
+  async function refresh() {
+    const {data} = await request(`${index}/_refresh`, {method: 'POST'});
+    const shards = data._shards;
+    if (!shards || !Number.isSafeInteger(shards.total) || shards.total < 0
+      || !Number.isSafeInteger(shards.successful) || shards.successful < 0 || shards.successful > shards.total
+      || shards.failed !== 0) throw unavailable('INCOMPLETE_REFRESH');
   }
 
   async function search(options) {
@@ -344,7 +353,7 @@ export function createElasticsearch({
     configured,
     index: validIndex ? index : null,
     identity: configured ? `${endpoint.origin}/${index}` : null,
-    ensureIndex, upsertProducts, search,
+    ensureIndex, upsertProducts, refresh, search,
     close() {},
   };
 }

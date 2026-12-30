@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { openDatabase } from './database.mjs';
 import { products, doctors, emptyProfile, appointmentDates, appointmentTimes } from './catalog.mjs';
 import { postgresSchema } from './postgres-schema.mjs';
+import {activeCatalogSql} from './imported-catalog.mjs';
 
 // Split SQL into executable segments and quoted/comment segments. Rewriting
 // only executable segments keeps question marks in names, strings, JSON and
@@ -234,11 +235,26 @@ export async function openStorage({ databasePath = 'data/osudh24.sqlite', databa
 
 export const transactionAsync = (db, operation) => db.transaction(operation);
 
+async function getCatalogRevision(db) {
+  const table = db.dialect === 'postgres'
+    ? await db.prepare("SELECT to_regclass('catalog_search_documents') AS name").get()
+    : await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'catalog_search_documents'").get();
+  const maximum = await db.prepare('SELECT COALESCE(MAX(id),0) AS maximum FROM products').get();
+  const revision = await db.prepare(table?.name
+    ? 'SELECT COALESCE(SUM(revision),0) AS revision FROM catalog_search_documents'
+    : 'SELECT COALESCE(SUM(LENGTH(data)),0) AS revision FROM products').get();
+  return {...maximum, ...revision};
+}
+
 export async function snapshotAsync(db, sessionId, auth = { user: null, providers: { google: false, mobile: false }, mobileMethod: null, sessionExpiresAt: null }) {
   const dates = appointmentDates();
-  const [session, productRows, doctorRows, cartRows, orderRows, appointments, prescriptions, booked] = await Promise.all([
+  const activeProducts = activeCatalogSql(db);
+  const [session, productRows, cartProducts, catalogCount, catalogRevision, doctorRows, cartRows, orderRows, appointments, prescriptions, booked] = await Promise.all([
     db.prepare('SELECT * FROM sessions WHERE id = ?').get(sessionId),
-    db.prepare('SELECT data FROM products ORDER BY id').all(),
+    db.prepare(`SELECT data FROM products WHERE ${activeProducts} ORDER BY id LIMIT 50`).all(),
+    db.prepare(`SELECT p.data FROM products p JOIN cart c ON c.product_id = p.id WHERE c.session_id = ? AND ${activeCatalogSql(db, 'p.data')} ORDER BY p.id`).all(sessionId),
+    db.prepare(`SELECT COUNT(*) AS count FROM products WHERE ${activeProducts}`).get(),
+    getCatalogRevision(db),
     db.prepare('SELECT data FROM doctors ORDER BY rowid').all(),
     db.prepare('SELECT product_id,quantity FROM cart WHERE session_id = ?').all(sessionId),
     db.prepare('SELECT data FROM orders WHERE session_id = ? ORDER BY created_at DESC,rowid DESC').all(sessionId),
@@ -249,7 +265,9 @@ export async function snapshotAsync(db, sessionId, auth = { user: null, provider
   if (!session) throw new Error('The requested profile no longer exists.');
   return {
     deliveryAreas: await deliveryAreas(db),
-    products: productRows.map(row => JSON.parse(row.data)).filter(item => !item.archived),
+    products: [...new Map([...productRows, ...cartProducts].map(row => {const product = JSON.parse(row.data); return [product.id, product];})).values()],
+    productCount: Number(catalogCount.count),
+    catalogVersion: `${catalogCount.count}:${catalogRevision.maximum}:${catalogRevision.revision}`,
     doctors: doctorRows.map(row => JSON.parse(row.data)).filter(item => !item.archived),
     cart: Object.fromEntries(cartRows.map(row => [row.product_id, row.quantity])),
     profile: { ...emptyProfile, ...JSON.parse(session.profile) },

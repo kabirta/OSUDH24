@@ -1,7 +1,9 @@
 import { requireDelivery } from './delivery.mjs';
 import { handleAdmin } from './admin.mjs';
 import { createElasticsearch } from './elasticsearch.mjs';
-import { createCatalogSearch, parseSearchParams } from './catalog-search.mjs';
+import { createCatalogSearch, parseSearchParams, parseBrandParams } from './catalog-search.mjs';
+import { createProductImages } from './product-images.mjs';
+import {createImportedCatalog, productOrderable} from './imported-catalog.mjs';
 import { createServer } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, statSync } from 'node:fs';
@@ -165,7 +167,7 @@ function serveFrontendFile(req, res, pathname, distPath) {
     else
         createReadStream(target).on('error', () => res.destroy()).pipe(res);
 }
-export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, databaseSchema, distPath = 'dist', authProviders, searchEngine, now = Date.now, allowedOrigins = [], secureCookies = false, trustedClientIpHeader = null, serveFrontend = true, enforcePostgres = false, adminUserIds = (process.env.ADMIN_USER_IDS || "").split(",").map(id => id.trim()).filter(Boolean), adminGoogleEmails = (process.env.ADMIN_GOOGLE_EMAILS || "").split(",").map(email => email.trim().toLowerCase()).filter(Boolean) } = {}) {
+export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, databaseSchema, catalogImageRoot, catalogImageOrigin = process.env.CATALOG_IMAGE_ORIGIN, distPath = 'dist', authProviders, searchEngine, now = Date.now, allowedOrigins = [], secureCookies = false, trustedClientIpHeader = null, serveFrontend = true, enforcePostgres = false, adminUserIds = (process.env.ADMIN_USER_IDS || "").split(",").map(id => id.trim()).filter(Boolean), adminGoogleEmails = (process.env.ADMIN_GOOGLE_EMAILS || "").split(",").map(email => email.trim().toLowerCase()).filter(Boolean) } = {}) {
     let contextPromise;
     function getContext() {
         if (!contextPromise)
@@ -177,7 +179,9 @@ export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, d
                 const auth = createAuthManager({ db, providers: authProviders || createAuthProviders(), now, secureCookies,
                     clientAddress: req => clientAddress(req, trustedClientIpHeader) });
                 const catalogSearch = await createCatalogSearch({ db, engine: searchEngine || createElasticsearch() });
-                return { db, auth, catalogSearch };
+                const productImages = await createProductImages({ db, now, onProductChanged: (id, tx) => catalogSearch.queueProduct(id, tx) });
+                const importedCatalog = await createImportedCatalog({db, imageRoot: catalogImageRoot, imageOrigin: catalogImageOrigin});
+                return { db, auth, catalogSearch, productImages, importedCatalog };
             })().catch(error => { contextPromise = undefined; throw error; });
         return contextPromise;
     }
@@ -193,7 +197,7 @@ export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, d
                     throw new HttpError(404, 'API route not found.');
                 return serveFrontendFile(req, res, pathname, distPath);
             }
-            const { db, auth, catalogSearch } = await getContext();
+            const { db, auth, catalogSearch, productImages, importedCatalog } = await getContext();
             if (req.method === 'GET' && pathname === '/api/health') {
                 await db.prepare('SELECT 1 AS healthy').get();
                 return json(res, 200, { status: 'ok', database: db.dialect });
@@ -203,13 +207,61 @@ export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, d
                 return json(res, 200, await catalogSearch.search(parseSearchParams(params)));
             }
             if (req.method === 'GET' && pathname === '/api/brands')
-                return json(res, 200, await catalogSearch.brands());
+                return json(res, 200, await catalogSearch.brands(parseBrandParams(new URL(req.url, 'http://127.0.0.1').searchParams)));
+            const productDetail = /^\/api\/products\/([1-9]\d*)$/.exec(pathname);
+            if (productDetail) {
+                if (req.method !== 'GET') throw new HttpError(405, 'Method not allowed.');
+                const id = Number(productDetail[1]);
+                if (!Number.isSafeInteger(id)) throw new HttpError(404, 'Product not found.');
+                return json(res, 200, await importedCatalog.detail(id));
+            }
+            if (pathname.startsWith('/api/catalog-images/')) {
+                if (!['GET', 'HEAD'].includes(req.method)) throw new HttpError(405, 'Method not allowed.');
+                const image = await importedCatalog.asset(pathname.slice('/api/catalog-images/'.length));
+                try {
+                    res.setHeader('Content-Type', image.mime);
+                    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+                    const etag = `"${image.etag}"`;
+                    res.setHeader('ETag', etag);
+                    if ((req.headers['if-none-match'] || '').split(',').map(value => value.trim()).some(value => value === etag || value === '*')) {
+                        res.writeHead(304);
+                        return res.end();
+                    }
+                    if (image.redirectUrl) {
+                        res.writeHead(307, {'Location': image.redirectUrl});
+                        return res.end();
+                    }
+                    res.setHeader('Content-Length', image.size);
+                    res.writeHead(200);
+                    if (req.method === 'HEAD') return res.end();
+                    await pipeline(image.handle.createReadStream({start: 0, autoClose: false}), res);
+                    return;
+                } finally {await image.handle?.close();}
+            }
+            if (pathname.startsWith('/api/product-images/')) {
+                if (!['GET', 'HEAD'].includes(req.method)) throw new HttpError(405, 'Method not allowed.');
+                const id = pathname.slice('/api/product-images/'.length);
+                if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new HttpError(404, 'Product image not found.');
+                const image = await productImages.get(id);
+                if (!image) throw new HttpError(404, 'Product image not found.');
+                res.setHeader('Content-Type', image.mime);
+                res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+                const etag = `"${image.etag}"`;
+                res.setHeader('ETag', etag);
+                if ((req.headers['if-none-match'] || '').split(',').map(value => value.trim()).some(value => value === etag || value === '*')) {
+                    res.writeHead(304);
+                    return res.end();
+                }
+                res.setHeader('Content-Length', image.size);
+                res.writeHead(200);
+                return res.end(req.method === 'HEAD' ? undefined : Buffer.from(image.bytes));
+            }
             const browser = await auth.sessionFor(req, res);
             const expectedAccount = req.headers['x-account-id'];
             if (expectedAccount !== undefined && expectedAccount !== (browser.userId || 'guest')) {
                 throw new HttpError(401, 'Your sign-in changed in another tab. Please refresh before continuing.');
             }
-            if (pathname === '/api/admin' || pathname.startsWith('/api/admin/')) return await handleAdmin({ req, res, pathname, db, auth, browser, readJson, json, adminUserIds, adminGoogleEmails, onProductChanged: (id, tx) => catalogSearch.queueProduct(id, tx) });
+            if (pathname === '/api/admin' || pathname.startsWith('/api/admin/')) return await handleAdmin({ req, res, pathname, db, auth, browser, readJson, readBody, json, adminUserIds, adminGoogleEmails, productImages, onProductChanged: (id, tx) => catalogSearch.queueProduct(id, tx) });
             const sessionId = browser.ownerId;
             const state = async () => snapshotAsync(db, browser.ownerId, await auth.authState(browser));
             const done = async (extra = {}, status = 200) => json(res, status, { state: await state(), ...extra });
@@ -231,11 +283,13 @@ export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, d
             let match;
             if (req.method === 'PUT' && (match = /^\/api\/cart\/items\/(\d+)$/.exec(pathname))) {
                 const productId = Number(match[1]);
-                if (JSON.parse((await db.prepare('SELECT data FROM products WHERE id = ?').get(productId))?.data || '{"archived":true}').archived)
+                const product = JSON.parse((await db.prepare('SELECT data FROM products WHERE id = ?').get(productId))?.data || '{"archived":true}');
+                if (product.archived)
                     throw new HttpError(404, 'Product not found.');
                 const { quantity } = await readJson(req);
                 if (!Number.isInteger(quantity) || quantity < 0 || quantity > 99)
                     throw new HttpError(422, 'Choose a quantity between 0 and 99.');
+                if (quantity > 0 && !productOrderable(product)) throw new HttpError(409, 'This product is available for reference. Demo ordering has not been enabled.');
                 if (quantity === 0)
                     await db.prepare('DELETE FROM cart WHERE session_id = ? AND product_id = ?').run(sessionId, productId);
                 else
@@ -289,13 +343,14 @@ export function createApp({ databasePath = 'data/osudh24.sqlite', databaseUrl, d
                     if (!rows.length)
                         throw new HttpError(422, 'Your cart is empty. Add a product before checkout.');
                     if (rows.some(row => JSON.parse(row.data).archived)) throw new HttpError(409, 'An item in your cart is no longer available. Remove it before checkout.');
+                    if (rows.some(row => !productOrderable(JSON.parse(row.data)))) throw new HttpError(409, 'An item in your cart is not enabled for demo ordering. Remove it before checkout.');
                     const items = rows.map(row => { const p = JSON.parse(row.data); return { name: p.name, price: p.price, quantity: row.quantity }; });
-                    const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+                    const subtotal = items.reduce((sum, item) => sum + Math.round(item.price * 100) * item.quantity, 0) / 100;
                     const discount = coupon ? Math.round(subtotal * 0.1) : 0;
                     const shipping = subtotal - discount >= 499 ? 0 : 49;
                     const result = {
                         id: `DEMO-${randomUUID().toUpperCase()}`, date: new Date().toISOString(), items,
-                        subtotal, discount, shipping, total: subtotal - discount + shipping,
+                        subtotal, discount, shipping, total: Math.round((subtotal - discount + shipping) * 100) / 100,
                         status: 'Demo placed', deliveryPin: clean.pin, address: `${clean.name}, ${clean.address}, ${clean.city} ${clean.pin}`,
                     };
                     await db.prepare('INSERT INTO orders(id,session_id,idempotency_key,request_hash,data,created_at) VALUES (?,?,?,?,?,?)').run(result.id, sessionId, key, requestHash, JSON.stringify(result), result.date);

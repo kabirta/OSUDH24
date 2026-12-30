@@ -1,10 +1,28 @@
+export interface ProductSource {
+  provider: 'tata1mg';
+  productId: string;
+  category: 'drugs' | 'otc';
+  url: string;
+  checkedAt: string;
+  city?: string | null;
+  pincode?: string | null;
+  availability?: 'in_stock' | 'out_of_stock' | null;
+  mrp: number | null;
+  salePrice: number | null;
+  currency: 'INR';
+  prescriptionRequired: boolean | null;
+  priceKind: 'discounted' | 'mrp' | 'unavailable';
+}
+
+export interface CatalogProductImage {id: string; url: string; alt: string}
+
 export interface Product {
   id: number;
   name: string;
   type: string;
   size: string;
-  price: number;
-  old: number;
+  price: number | null;
+  old: number | null;
   color: string;
   label: string;
   sub: string;
@@ -12,6 +30,15 @@ export interface Product {
   manufacturer?: string;
   composition?: string[];
   aliases?: string[];
+  imageId?: string;
+  imageUrl?: string;
+  imageAlt?: string;
+  description?: string;
+  orderable?: boolean;
+  source?: ProductSource;
+  sourceImageId?: string;
+  sourceImageUrl?: string;
+  sourceImageAlt?: string;
 }
 
 export interface Doctor {
@@ -95,6 +122,8 @@ export interface BackendState {
   deliveryAreas: DeliveryArea[];
   auth: AuthState;
   products: Product[];
+  catalogVersion?: string;
+  productCount?: number;
   doctors: Doctor[];
   profile: Profile;
   cart: Record<number, number>;

@@ -11,9 +11,13 @@
     "preview": "vite preview",
     "start": "node server/index.mjs",
     "search:reindex": "node scripts/reindex-search.mjs",
+    "catalog:import-local": "node scripts/import-tata-catalog.mjs",
+    "catalog:upload-images": "node scripts/upload-catalog-images.mjs",
+    "catalog:publish": "node scripts/publish-tata-catalog.mjs",
     "test": "node --test server/*.test.mjs scripts/*.test.mjs"
   },
   "dependencies": {
+    "@vercel/blob": "3.0.1",
     "@vercel/functions": "^3.11.3",
     "clsx": "^2.1.1",
     "firebase": "13.4.0",
@@ -24,6 +28,7 @@
     "pg": "^8.23.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "sharp": "0.35.6",
     "tailwind-merge": "^3.0.0"
   },
   "devDependencies": {

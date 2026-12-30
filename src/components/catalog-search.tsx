@@ -1,51 +1,43 @@
-import {useId, useState} from 'react';
+import {useId} from 'react';
 import {ArrowRight, Building2, LoaderCircle, Search, X} from 'lucide-react';
 import type {CatalogBrand, CatalogSearchResult} from '../lib/catalog-search-types';
 import './catalog-search.css';
 
 interface BrandDirectoryProps {
   brands: CatalogBrand[];
+  total: number;
   loading: boolean;
   error: string;
   selected: string;
+  query: string;
+  hasMore: boolean;
+  onQuery: (query: string) => void;
   onSelect: (brand: string) => void;
   onRetry: () => void;
+  onLoadMore: () => void;
 }
 
-const letters = ['All', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '#'];
-const folded = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('en-US');
-const firstLetter = (name: string) => /^[A-Z]$/.test(folded(name).charAt(0).toUpperCase()) ? folded(name).charAt(0).toUpperCase() : '#';
-
-export function BrandDirectory({brands, loading, error, selected, onSelect, onRetry}: BrandDirectoryProps) {
-  const [letter, setLetter] = useState('All');
-  const [query, setQuery] = useState('');
+export function BrandDirectory({brands, total, loading, error, selected, query, hasMore, onQuery, onSelect, onRetry, onLoadMore}: BrandDirectoryProps) {
   const inputId = useId();
-  const normalized = folded(query.trim());
-  const visible = brands.filter(brand => (letter === 'All' || firstLetter(brand.name) === letter)
-    && folded(brand.name).includes(normalized));
-  const availableLetters = new Set(brands.map(brand => firstLetter(brand.name)));
-
   return (
     <section className="catalog-brands" aria-label="Brand directory">
       <div className="catalog-brands-heading">
         <div><span className="catalog-eyebrow">BROWSE BY BRAND</span><h3><Building2 size={19} />Brand directory</h3></div>
         <button type="button" className={`catalog-brand-reset ${!selected ? 'selected' : ''}`} onClick={() => onSelect('')} aria-pressed={!selected}>All brands</button>
       </div>
-      <p>Explore brands from the current product catalog.</p>
+      <p>Find a brand in the current product catalog.</p>
       {selected && <div className="catalog-selected-brand"><span>Selected brand: <strong>{selected}</strong></span><button type="button" onClick={() => onSelect('')} aria-label="Clear brand filter"><X size={15} /></button></div>}
-      {loading ? <p className="catalog-search-status" role="status"><LoaderCircle size={16} className="catalog-search-spinner" />Loading brands…</p>
-        : error ? <div className="catalog-search-error" role="alert"><p>{error}</p><button type="button" onClick={onRetry}>Try again</button></div>
-          : brands.length === 0 ? <p className="catalog-brand-empty" role="status">Brands will appear here when brand details are added to the catalog.</p>
-            : <>
-              <label className="catalog-brand-search" htmlFor={inputId}><Search size={16} /><input id={inputId} type="search" aria-label="Find a brand" value={query} maxLength={120} placeholder="Find a brand" autoComplete="off" onChange={event => setQuery(event.target.value)} /></label>
-              <div className="catalog-brand-letters" role="group" aria-label="Filter brands by first letter">
-                {letters.map(value => <button key={value} type="button" aria-pressed={letter === value} disabled={value !== 'All' && !availableLetters.has(value)} onClick={() => setLetter(value)}>{value}</button>)}
-              </div>
-              <div className="catalog-brand-list">
-                {visible.map(brand => <button key={brand.name} type="button" className={selected === brand.name ? 'selected' : ''} aria-pressed={selected === brand.name} onClick={() => onSelect(brand.name)}><span>{brand.name}</span><small>{brand.count} {brand.count === 1 ? 'product' : 'products'}</small><ArrowRight size={15} /></button>)}
-              </div>
-              {visible.length === 0 && <p className="catalog-brand-empty" role="status">No brands match this filter. Try another letter or brand name.</p>}
-            </>}
+      <label className="catalog-brand-search" htmlFor={inputId}><Search size={16} /><input id={inputId} type="search" aria-label="Find a brand" value={query} maxLength={120} placeholder="Find a brand" autoComplete="off" onChange={event => onQuery(event.target.value)} /></label>
+      {loading && <p className="catalog-search-status" role="status"><LoaderCircle size={16} className="catalog-search-spinner" />Loading brands…</p>}
+      {error && <div className="catalog-search-error" role="alert"><p>{error}</p><button type="button" onClick={onRetry}>Try again</button></div>}
+      {brands.length > 0 && <>
+        <p className="catalog-brand-count" role="status">Showing {brands.length.toLocaleString('en-IN')} of {total.toLocaleString('en-IN')} brands</p>
+        <div className="catalog-brand-list" role="region" aria-label="Brand results" tabIndex={0}>
+          {brands.map(brand => <button key={brand.name} type="button" className={selected === brand.name ? 'selected' : ''} aria-pressed={selected === brand.name} onClick={() => onSelect(brand.name)}><span>{brand.name}</span><small>{brand.count} {brand.count === 1 ? 'product' : 'products'}</small><ArrowRight size={15} /></button>)}
+        </div>
+      </>}
+      {!loading && !error && brands.length === 0 && <p className="catalog-brand-empty" role="status">{query.trim() ? 'No brands match this search.' : 'Brands will appear here when brand details are added to the catalog.'}</p>}
+      {hasMore && <div className="catalog-brand-pagination"><button type="button" disabled={loading} onClick={onLoadMore}>{loading ? 'Loading…' : 'Load more brands'}<ArrowRight size={14} /></button></div>}
     </section>
   );
 }

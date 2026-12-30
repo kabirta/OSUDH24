@@ -4,9 +4,9 @@ import type {BackendState, BackendActions, Profile, Order} from '@/lib/types';
 import {locateDeliveryAddress} from '@/lib/current-location';
 import {deliveryEligibility} from '../../shared/delivery-region.mjs';
 import {appointmentDate} from './doctors';
+import {cents, money, roundedMoney} from '@/lib/product-display';
 
 const emptyProfile: Profile = {name: '', email: '', phone: '', address: '', city: '', pin: ''};
-const money = (amount: number) => `₹${amount.toLocaleString('en-IN')}`;
 const profileFields = [
   {key: 'name', label: 'Full name', type: 'text', autoComplete: 'name'},
   {key: 'email', label: 'Email address', type: 'email', autoComplete: 'email'},
@@ -52,10 +52,12 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
   const {available: deliverable, message: deliveryMessage} = deliveryEligibility(draft.pin);
   const items = products.filter(product => cart[product.id] > 0);
   const count = items.reduce((sum, product) => sum + cart[product.id], 0);
-  const subtotal = items.reduce((sum, product) => sum + product.price * cart[product.id], 0);
+  const pricingUnavailable = items.some(product => product.price === null);
+  const subtotal = items.reduce((sum, product) => product.price === null ? sum : sum + cents(product.price) * cart[product.id], 0) / 100;
+  const stockPending = items.some(product => product.orderable === false || product.price === null);
   const discount = applied ? Math.round(subtotal * 0.1) : 0;
   const shipping = subtotal - discount >= 499 ? 0 : 49;
-  const total = subtotal - discount + shipping;
+  const total = roundedMoney(subtotal - discount + shipping);
 
   useEffect(() => {
     active.current = true;
@@ -155,6 +157,7 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
     event.preventDefault();
     if (locationRequest.current) return;
     if (!deliverable) {setError(deliveryMessage); return;}
+    if (stockPending) {setError('Some products are awaiting an Osudh24 stock review. Remove them before checkout.'); return;}
     void run(async () => {
       const order = await actions.placeOrder(draft, applied ? 'WELCOME10' : '');
       setConfirmed(order);
@@ -216,7 +219,7 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
     </>
   );
 
-  const summary = (
+  const summary = pricingUnavailable ? <div className="order-summary"><p>Price unavailable for one or more products. Remove them before checkout.</p></div> : (
     <div className="order-summary">
       <div><span>Subtotal ({count} items)</span><b>{money(subtotal)}</b></div>
       {applied && <div className="saving"><span>WELCOME10 savings</span><b>−{money(discount)}</b></div>}
@@ -339,14 +342,14 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
                   {summary}
                   <div className="payment-note"><b>Demo payment</b><p>No card or UPI details needed. This checkout creates a saved sample order.</p></div>
                   <label className="confirm-check"><input type="checkbox" required />I understand this is a demo order with no payment or delivery.</label>
-                  <button disabled={!deliverable || disabled || locating} className="primary">{pending ? 'Placing order…' : `Place demo order · ${money(total)}`} <ArrowRight size={16} /></button>
+                  <button disabled={!deliverable || disabled || locating || stockPending} className="primary">{pending ? 'Placing order…' : `Place demo order · ${money(total)}`} <ArrowRight size={16} /></button>
                 </fieldset>
               </form>
             </>
           ) : (
             <>
               <div className="delivery-progress-box">
-                {subtotal - discount >= 499 ? (
+                {pricingUnavailable ? <div className="delivery-progress-text">Price unavailable for one or more products.</div> : subtotal - discount >= 499 ? (
                   <div className="delivery-progress-text">✓ Free West Bengal demo delivery unlocked!</div>
                 ) : (
                   <>
@@ -365,17 +368,18 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
               {items.map(product => (
                 <div className="cart-row" key={product.id}>
                   <div>
-                    <b>{product.name}</b><small>{product.size} · {money(product.price)} each</small>
+                    <b>{product.name}</b><small>{product.size} · {product.price === null ? 'Price unavailable' : `${money(product.price)} each`}</small>
+                    {product.orderable === false && <small className="product-stock-pending">Osudh24 stock awaiting review</small>}
                     <button disabled={disabled} className="remove-item" aria-label={`Remove ${product.name}`} onClick={() => void run(() => actions.removeCartItem(product.id))}>
                       <Trash2 size={12} /> Remove
                     </button>
                   </div>
                   <div>
-                    <b>{money(product.price * cart[product.id])}</b>
+                    <b>{money(product.price === null ? null : cents(product.price) * cart[product.id] / 100)}</b>
                     <div className="quantity">
                       <button disabled={disabled} aria-label={`Decrease ${product.name}`} onClick={() => void run(() => actions.changeCart(product.id, -1))}><Minus size={13} /></button>
                       {cart[product.id]}
-                      <button disabled={disabled || cart[product.id] >= 99} aria-label={`Increase ${product.name}`} onClick={() => void run(() => actions.changeCart(product.id, 1))}><Plus size={13} /></button>
+                      <button disabled={disabled || cart[product.id] >= 99 || product.orderable === false || product.price === null} aria-label={`Increase ${product.name}`} onClick={() => void run(() => actions.changeCart(product.id, 1))}><Plus size={13} /></button>
                     </div>
                   </div>
                 </div>
@@ -409,7 +413,8 @@ export function Commerce({mode, state, busy, actions, onBrowse, onManageLogin, o
               </form>
               {applied && <button disabled={disabled} className="secondary-action" onClick={() => {setApplied(false); setMessage('Coupon removed.');}}>Remove coupon</button>}
               {summary}
-              <button disabled={disabled} className="primary" onClick={() => {
+              {stockPending && <p className="form-message" role="status">Some products are awaiting an Osudh24 stock review. Remove them before checkout.</p>}
+              <button disabled={disabled || stockPending} className="primary" onClick={() => {
                 if (!state.auth.user) {onLogin?.(); return;}
                 setDraft({...profile, pin: profile.pin || state.locationPin}); setStep('checkout'); setMessage(''); setError('');
               }}>

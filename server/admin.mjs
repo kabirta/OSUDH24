@@ -3,6 +3,8 @@ import { appointmentDates, appointmentTimes } from "./catalog.mjs";
 import { randomUUID } from "node:crypto";
 import { HttpError } from "./errors.mjs";
 import { normalizeCatalogMetadata } from "./catalog-metadata.mjs";
+import { decodeProductImageHeader, MAX_PRODUCT_IMAGE_BYTES, preserveProductImage, productImageIdentity } from './product-images.mjs';
+import {preserveImportedProduct, validMoney} from './imported-catalog.mjs';
 
 const orderStatuses = [
   "Demo placed",
@@ -38,14 +40,23 @@ export function catalogItem(kind, body, id, previous = {}) {
     if (!["orange", "blue", "green", "lime"].includes(item.color))
       throw new HttpError(422, "Choose a supported product color.");
     item.label = clean(body.label, "label", true);
-    item.price = number(body.price, "price");
-    item.old = number(body.old, "original price");
-    if (item.old < item.price || item.old === 0)
+    const unavailableSource = previous.source?.provider === 'tata1mg' && previous.source.priceKind === 'unavailable'
+      && previous.source.mrp === null && previous.source.salePrice === null;
+    const price = body.price === undefined && unavailableSource ? previous.price : body.price;
+    const old = body.old === undefined && unavailableSource ? previous.old : body.old;
+    const unavailablePrice = unavailableSource && price === null && old === null;
+    if (!unavailablePrice && (!validMoney(price) || !validMoney(old))) throw new HttpError(422, 'Enter valid INR prices with up to two decimal places.');
+    item.price = price;
+    item.old = old;
+    if (!unavailablePrice && (item.old < item.price || item.old === 0))
       throw new HttpError(
         422,
         "Original price must be positive and at least the sale price.",
       );
     Object.assign(item, normalizeCatalogMetadata(body, previous));
+    Object.assign(item, preserveProductImage(body, previous, item));
+    Object.assign(item, preserveImportedProduct(body, previous, productImageIdentity(item) === productImageIdentity(previous)));
+    if (unavailablePrice && item.orderable !== false) throw new HttpError(422, 'Set a local price before enabling demo ordering.');
   } else {
     for (const key of [
       "specialty",
@@ -73,6 +84,8 @@ export async function handleAdmin({
   adminUserIds,
   adminGoogleEmails = [],
   onProductChanged,
+  productImages,
+  readBody,
 }) {
   await auth.requireAuthenticated(browser);
   const googleAccount = adminGoogleEmails.length ? await db.prepare("SELECT u.email FROM users u JOIN auth_identities i ON i.user_id = u.id WHERE u.id = ? AND i.provider = 'google'").get(browser.userId) : null;
@@ -83,6 +96,22 @@ export async function handleAdmin({
       403,
       "This account does not have administrator access.",
     );
+  const imageRoute = /^\/api\/admin\/products\/([1-9]\d*)\/image$/.exec(pathname);
+  if (imageRoute) {
+    if (!['PUT', 'DELETE'].includes(req.method)) throw new HttpError(405, 'Method not allowed.');
+    if (!productImages || (req.method === 'PUT' && typeof readBody !== 'function')) throw new HttpError(503, 'Product image uploads are currently unavailable.');
+    const common = {productId: Number(imageRoute[1]), expectedImageId: req.headers['x-expected-image-id'], expectedProductIdentity: req.headers['x-expected-product-identity']};
+    const result = req.method === 'DELETE' ? await productImages.remove(common) : await productImages.put({
+      ...common,
+      bytes: await readBody(req, MAX_PRODUCT_IMAGE_BYTES),
+      contentType: req.headers['content-type'],
+      filename: decodeProductImageHeader(req.headers['x-image-filename']),
+      alt: decodeProductImageHeader(req.headers['x-image-alt']),
+      uploadId: req.headers['x-image-upload-id'],
+      adminId: browser.userId,
+    });
+    return json(res, 200, result);
+  }
   if (pathname === '/api/admin/delivery-areas' && req.method === 'PUT') {
     const body = await readJson(req);
     if (!Array.isArray(body.areas) || body.areas.length > 100) throw new HttpError(422, 'Enter up to 100 delivery areas.');
@@ -164,12 +193,15 @@ export async function handleAdmin({
         : null;
       if (pathId && !previous)
         throw new HttpError(404, "Record not found.");
-      const value = catalogItem(kind, body, id, previous ? JSON.parse(previous.data) : {});
+      const previousItem = previous ? JSON.parse(previous.data) : {};
+      const value = catalogItem(kind, body, id, previousItem);
       await db
         .prepare(
           `INSERT INTO ${kind}(id,data) VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data = excluded.data`,
         )
         .run(id, JSON.stringify(value));
+      if (kind === 'products' && previousItem.imageId && !value.imageId)
+        await db.prepare('UPDATE product_images SET data = NULL WHERE id = ? AND product_id = ?').run(previousItem.imageId, id);
       if (kind === "products" && value.archived)
         await db.prepare("DELETE FROM cart WHERE product_id = ?").run(id);
       if (kind === "products" && onProductChanged)

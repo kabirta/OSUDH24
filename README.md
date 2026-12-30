@@ -47,6 +47,51 @@ Administrators can create and edit products/doctors, archive or restore catalog 
 
 `GET /api/admin` returns the protected operations data. All `/api/admin/*` routes enforce the authenticated account allowlist, same-origin protections and no-store caching. Prescription review metadata is persisted in a separate table for both SQLite and PostgreSQL.
 
+### Bulk product image importer
+
+Open **Admin → Products → Bulk import images** to attach a primary photo to each medicine or wellness product. Choose or drop up to **100 JPG, PNG or WebP files**, each up to **4 MiB**. Use product photos you own or have permission to reuse.
+
+The importer previews files locally before uploading. Filenames such as `product-123.jpg`, `123.jpg` or `123__package-front.png` suggest product ID 123. Exact medicine-name filenames can suggest a match; spelling guesses never assign a medicine automatically. Duplicate names, duplicate filenames, conflicting product assignments and unrecognized files require review. Each selected medicine shows its catalog ID, brand, composition and pack size. Review the package, strength and pack before confirming the batch. Existing custom photos require an explicit replacement choice.
+
+For a prepared catalog, download the mapping template, edit its filenames and import the CSV:
+
+```csv
+filename,product_id,alt_text
+product-1.jpg,1,Product package front
+```
+
+The `alt_text` column is optional; quoted commas and multiline descriptions are supported. Import at most 100 mapping rows at a time. Each uploaded file is sent separately, with progress and a result per row. Stop cancels the current request and remaining queue; already saved photos remain saved. Retry failed rows without uploading completed rows again. If the server saved an upload before a connection failed, its stable upload identifier makes an unchanged retry safe. A conflicting image edit or a change to the reviewed medicine identity requires refreshing and reviewing the product again.
+
+The server verifies administrator access, actual image type, file size and decoded dimensions. It accepts still JPEG/PNG/WebP images of up to 20 megapixels, rotates them correctly, removes input metadata and creates a WebP image no larger than 1600 × 1600 pixels and 2 MiB. SVG, animated images and remote image URLs are not imported. Images and product associations persist in the existing SQLite/PostgreSQL database; there is no dependency on Vercel's temporary filesystem or another storage service. Image bytes contribute to database storage and traffic, so object storage is an appropriate future step for a substantially larger catalog.
+
+Uploaded photos appear on storefront cards and search results. Price and display edits preserve the managed photo. Changing the medicine's name, category, pack size, brand, manufacturer or composition clears its uploaded photo for review, so an old package image does not silently remain attached to changed medicine details. Replacing or removing a photo atomically updates the product and releases the previous image bytes; small private upload receipts remain for retry protection. Keep the `product_images` table with the product catalog in database backups. Image assets are public product content served at immutable, versioned `/api/product-images/{imageId}` URLs with ETag/HEAD support. Account data and prescription images remain separate from product photos.
+
+API: `PUT /api/admin/products/{id}/image` uploads one raw image, and `DELETE` removes the reviewed photo. Both require the existing administrator session/account guard, the expected current image ID and the reviewed product identity. Image writes also queue the existing catalog index update; Elasticsearch results load current photo references from the database.
+
+### Import the collected Tata 1mg catalog locally
+
+`pnpm catalog:import-local` validates the collected `matched` records in `data/reference/1mg/product-details/full/metadata.sqlite` against the saved `data/exports/catalog-685962` product and image ledgers. Dry-run is the default. Stop the local API before running `pnpm catalog:import-local --apply`. The command only writes the existing local `data/osudh24.sqlite`; it does not load `.env`, contact a provider or migrate the production database. It creates a consistent private SQLite backup under `data/backups` before applying changes and writes aggregate results to `data/local-catalog-import/latest.json`.
+
+Source category and SKU identify each product. Repeated imports reuse its local ID, preserve existing products/accounts/orders/carts, and skip imported products edited locally since their last import. Pending, failed and unavailable source captures are excluded. Exact source prices retain paise; missing sale prices use a clearly labeled MRP, and products without either price show **Price unavailable**. Captured stock is a source observation, not Osudh24 inventory. Imported products start with demo ordering disabled; an administrator can review them and explicitly enable demo ordering when numeric local prices are set.
+
+Downloaded AVIF files remain in the existing archive at `data/reference/1mg/images` (which may be a symlink to `Desktop/PRODUCT IMG`). No image bytes are copied into the database. The importer verifies exact source associations, file size, AVIF headers and SHA-256 checksums before registering allowlisted image URLs. Keep the archive at that location for photos to work. Cards and **View details** show the primary image, gallery, available factual description, pack, composition, manufacturer and dated source price/stock observations. Existing managed uploads take precedence. The public detail API is `GET /api/products/{id}`; imported assets use `/api/catalog-images/{imageId}`. Account data and raw source records are excluded from these responses.
+
+Catalog browsing and brand directories are paginated, and bootstrap returns at most 50 initial products plus any saved cart items. After an import, reindex Elasticsearch against the same **local SQLite database and local index**, overriding any production settings in `.env`:
+
+```sh
+DATABASE_URL= DATABASE_PATH=data/osudh24.sqlite ELASTICSEARCH_INDEX=osudh24-products-local-v1 NODE_ENV=development VERCEL= pnpm search:reindex --max-batches 1000
+```
+
+### Publish the collected catalog to Vercel and Neon
+
+Product image bytes live in a public Vercel Blob store; Neon keeps products, provenance, image metadata and registered object URLs. `CATALOG_IMAGE_ORIGIN` must name that store's exact HTTPS origin. The existing `/api/catalog-images/{imageId}` routes validate ownership and the canonical hash path before redirecting to Blob. Local records without an object URL continue to use the local archive.
+
+`scripts/upload-catalog-images.mjs` validates every registered local AVIF before uploading. Supply its server-only Blob credentials through a private environment file, then run with the configured image origin. Dry-run is the default. Apply uses immutable filenames, refuses overwrites, verifies existing objects, saves durable checkpoints, and validates the final object inventory before writing `data/catalog-release/blob-manifest.json`. The optional `--concurrency` and `--requests-per-second` settings bound transfer activity.
+
+`scripts/publish-tata-catalog.mjs` requires only an explicit direct `PUBLISH_DATABASE_URL` for the intended Neon branch. It never loads `.env` or copies accounts, authentication, orders, carts or private uploads. Test on an isolated branch first. Dry-run reviews the local SQLite catalog and complete upload manifest; apply requires that report's `--baseline` and `--source-hash`. Changed target data aborts the transaction, source keys retain stable target IDs, and existing original products and manual edits are preserved. Products, gallery references, provenance, hash receipts and search updates commit together using bounded bulk statements.
+
+Stage a production Vercel build with `--skip-domain`, verify it, apply the reviewed production catalog plan and index that same target catalog in its designated Elasticsearch index, then promote the tested build. Keep private release files under ignored `data/`; both `data/` and workbook `outputs/` are excluded from Vercel uploads. Existing production authentication secrets stay in Vercel.
+
 ### West Bengal delivery coverage
 
 Every valid West Bengal delivery PIN in the bundled India Post directory is accepted, including when no area labels are configured. PINs in other states or union territories, and unknown PINs, are rejected with: **Delivery is currently unavailable in your location. We only deliver within West Bengal.** The same shared PIN membership check runs in the frontend and backend. Postal-circle prefixes are not used: Sikkim and the Andaman and Nicobar Islands are outside coverage even though they share the West Bengal postal circle.
@@ -97,9 +142,11 @@ The Vercel frontend/API connect to an external Elasticsearch deployment. Keep th
 4. Restart `pnpm dev`, then run `pnpm search:reindex` to index the configured database's public catalog. The command prints counts, never credentials or customer records. For a large catalog, use `pnpm search:reindex --max-batches 10000` (100 products per batch).
 5. Add the same server-only variables to the intended Vercel environment and redeploy. Set `ELASTICSEARCH_INDEX=osudh24-products-production-v1` for Production. Use a separate Preview database and `osudh24-products-preview-v1` for Preview. Local development defaults to `osudh24-products-local-v1`. Run indexing against the intended database/environment; a local SQLite reindex does not index the production Neon catalog.
 
-Use a key restricted to the intended index, with index read/write/create and mapping-read privileges (`read`, `write`, `create_index`, `view_index_metadata`). The application creates its strict catalog mapping automatically. It refuses an existing index with a different schema and never deletes an entire index. Change to a new versioned index name and reindex when introducing an incompatible mapping. The optional `ELASTICSEARCH_INDEX` must be a single concrete index name. Persistent Elasticsearch storage is managed by Elastic, while the API remains on Vercel.
+Use a key restricted to the intended index, with `read`, `write`, `create_index`, `view_index_metadata` and `maintenance` privileges. The bulk reindex command uses `maintenance` for its final [index refresh](https://www.elastic.co/docs/api/elasticsearch/operation/operation-indices-refresh). The application creates its strict catalog mapping automatically. It refuses an existing index with a different schema and never deletes an entire index. Change to a new versioned index name and reindex when introducing an incompatible mapping. The optional `ELASTICSEARCH_INDEX` must be a single concrete index name. Persistent Elasticsearch storage is managed by Elastic, while the API remains on Vercel.
 
 Admin product writes queue durable database revisions in the same transaction. Searches retry pending indexing in bounded batches outside database transactions; `search:reindex` explicitly drains the queue. Provider failures preserve pending updates. External document versions prevent an older indexing request from replacing a newer update. Search result details and prices are loaded from the current database; archived or deleted products are excluded even if an index is temporarily stale. An initial text search also initializes a new index, but indexing explicitly before launch avoids first-search setup latency.
+
+The reindex CLI uses batches of 500 by default (`--batch-size 1..500`), retries transient provider failures up to three times, and refreshes only its configured index after the bulk writes finish. Outbox entries remain pending until the refresh succeeds. Interactive search updates keep their usual refresh behavior.
 
 Only public product fields are indexed. Profiles, authentication identities, phone numbers, orders and prescription files are excluded. Text searches are sent to the configured Elasticsearch service for matching; the application does not store a search-history table. Elastic project logging/retention is controlled in your provider account.
 
@@ -107,8 +154,8 @@ Without valid Elasticsearch settings, browsing, brand filtering, carts and authe
 
 Public, same-origin API routes (no account required):
 
-- `GET /api/search?q=paracetmol&brand=Example&category=All&limit=20&offset=0` returns `{products,total,query,engine,suggestions,limit,offset}`. `engine` is `elasticsearch` for a text query and `catalog` for empty-query browsing. Search is limited to 120 characters, pages to 50 products and offsets to 1000.
-- `GET /api/brands` returns `{brands:[{name,count}]}` from active catalog metadata.
+- `GET /api/search?q=paracetmol&brand=Example&category=All&limit=20&offset=0` returns `{products,total,query,engine,suggestions,limit,offset}`. `engine` is `elasticsearch` for a text query and `catalog` for empty-query browsing. Search is limited to 120 characters and pages to 50 products; text-search offsets are limited to 1000, catalog-browse offsets to 1,000,000.
+- `GET /api/brands?q=cip&limit=100&offset=0` returns `{brands:[{name,count}],total,limit,offset}` from active catalog metadata. Brand names can be searched and loaded in pages without Elasticsearch.
 
 Run `pnpm test` and `pnpm build` for the automated checks. Tests use temporary databases and mocked provider responses by default; they never index the production database or contact authentication/SMS providers. To verify the query against a disposable local Elasticsearch instance, run `TEST_ELASTICSEARCH_URL=http://127.0.0.1:9200 node --test server/elasticsearch-live.test.mjs` (optional `TEST_ELASTICSEARCH_API_KEY`). This opt-in test uses a randomly named synthetic catalog index, removes only that index afterward, and never reads application Elasticsearch credentials or the application database.
 

@@ -13,7 +13,12 @@
 .catalog-brand-letters button{min-width:27px;min-height:29px;padding:4px 6px;border:1px solid transparent;border-radius:6px;background:#fff;color:var(--muted);font-size:11px;font-weight:700}
 .catalog-brand-letters button[aria-pressed=true]{border-color:var(--blue);color:var(--blue);background:#eef4ff}
 .catalog-brand-letters button:disabled{opacity:.3}
-.catalog-brand-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:9px}
+.catalog-brand-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:9px;max-height:360px;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:2px;align-content:start}
+.catalog-brand-list:focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:8px}
+.catalog-brand-count{font-size:11px;color:var(--muted);margin:14px 0 10px}
+.catalog-brand-pagination{display:flex;justify-content:center;margin-top:14px}
+.catalog-brand-pagination button{display:flex;align-items:center;gap:6px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;padding:9px 13px;color:var(--blue);font-size:12px;font-weight:700}
+.catalog-brand-pagination button:disabled{opacity:.5}
 .catalog-brand-list>button{min-width:0;display:flex;align-items:center;gap:8px;background:white;border:1px solid var(--border);border-radius:10px;padding:12px;text-align:left}
 .catalog-brand-list>button.selected{border-color:var(--blue);background:#eff5ff}
 .catalog-brand-list>button>span{font-weight:700;color:var(--ink);font-size:13px;overflow-wrap:anywhere;flex:1}
@@ -32,4 +37,4 @@
 .catalog-search-spinner{animation:catalog-search-spin 1s linear infinite;flex-shrink:0}
 @keyframes catalog-search-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.catalog-search-spinner{animation:none}}
-@media(max-width:540px){.catalog-brands{padding:15px}.catalog-brand-list{grid-template-columns:1fr}.catalog-brand-list>button{padding:11px}.catalog-brand-letters{gap:3px}.catalog-brand-letters button{min-width:28px;min-height:32px}}
+@media(max-width:540px){.catalog-brands{padding:15px}.catalog-brand-list{grid-template-columns:1fr;max-height:320px}.catalog-brand-list>button{padding:11px}.catalog-brand-letters{gap:3px}.catalog-brand-letters button{min-width:28px;min-height:32px}}

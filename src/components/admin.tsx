@@ -1,5 +1,6 @@
 import { DeliveryAreas } from "./delivery-areas";
-import { useEffect, useState } from "react";
+import { ProductImageImporter } from "./product-image-importer";
+import { useEffect, useRef, useState } from "react";
 import {
   MapPin,
   LayoutDashboard,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import { useBackend } from "../lib/use-backend";
 import { AuthPanel } from "./auth";
+import {money} from "../lib/product-display";
 import type {
   Product,
   Doctor,
@@ -64,6 +66,8 @@ const blankProduct = {
   manufacturer: "",
   composition: "",
   aliases: "",
+  description: "",
+  orderable: true,
   archived: false,
 };
 const blankDoctor = {
@@ -79,6 +83,8 @@ const blankDoctor = {
 };
 const metadataFields = ["brand", "manufacturer", "composition", "aliases"];
 const listMetadataFields = ["composition", "aliases"];
+const managedImageFields = ["imageId", "imageUrl", "imageAlt"];
+const sourceFields = ["source", "sourceImageId", "sourceImageUrl", "sourceImageAlt"];
 type Editor = Record<string, string | number | boolean>;
 
 function metadataListText(value: unknown) {
@@ -124,13 +130,19 @@ function catalogEditor(item: Record<string, unknown>, product: boolean): Editor 
       manufacturer: typeof item.manufacturer === "string" ? item.manufacturer : "",
       composition: metadataListText(item.composition),
       aliases: metadataListText(item.aliases),
+      description: typeof item.description === "string" ? item.description : "",
+      orderable: item.orderable !== false,
+      price: typeof item.price === "number" ? item.price : "",
+      old: typeof item.old === "number" ? item.old : "",
     } : {}),
   } as Editor;
 }
 
 function catalogPayload(editing: Editor, product: boolean) {
   return product ? {
-    ...editing,
+    ...Object.fromEntries(Object.entries(editing).filter(([key]) => !sourceFields.includes(key))),
+    price: editing.price === "" ? null : Number(editing.price),
+    old: editing.old === "" ? null : Number(editing.old),
     composition: metadataListValues(String(editing.composition || "")),
     aliases: metadataListValues(String(editing.aliases || "")),
   } : editing;
@@ -165,6 +177,8 @@ export default function Admin() {
     error: connectionError,
   } = useBackend();
   const account = state.auth.user?.id || "";
+  const currentAccount = useRef(account);
+  currentAccount.current = account;
   const [data, setData] = useState<Data | null>(null),
     [section, setSection] = useState<Section>("products"),
     [query, setQuery] = useState("");
@@ -206,7 +220,9 @@ export default function Admin() {
     };
   }, [editorOpen, busy]);
   async function refresh() {
-    setData(await request<Data>("", account));
+    const forAccount = account;
+    const refreshed = await request<Data>("", forAccount);
+    if (currentAccount.current === forAccount) setData(refreshed);
   }
   useEffect(() => {
     let active = true;
@@ -393,6 +409,9 @@ export default function Admin() {
                   />
                 ) : (
                   <>
+                    {section === "products" && (
+                      <ProductImageImporter key={account} products={data.products as (Product & {archived?: boolean})[]} account={account} onSaved={refresh} />
+                    )}
                     <div className="admin-toolbar">
                       <div>
                         <h2>{title} directory</h2>
@@ -490,6 +509,9 @@ export default function Admin() {
                                   {section === "products" && Boolean(item.brand) && (
                                     <small>Brand: {String(item.brand)}</small>
                                   )}
+                                  {section === "products" && Boolean(item.imageId) && (
+                                    <small>Product image linked</small>
+                                  )}
                                   {section === "prescriptions" &&
                                     prescription.notes && (
                                       <small>{prescription.notes}</small>
@@ -497,7 +519,7 @@ export default function Admin() {
                                 </td>
                                 <td>
                                   {catalog
-                                    ? `₹${item.price ?? item.fee}`
+                                    ? money("price" in item ? item.price as number | null : Number(item.fee))
                                     : section === "orders"
                                       ? `₹${item.total}`
                                       : section === "appointments"
@@ -702,6 +724,12 @@ export default function Admin() {
                   MANAGE {section.toUpperCase()}
                 </span>
                 <h2>{editing.id ? "Edit details" : "Create new record"}</h2>
+                {section === "products" && Boolean(editing.imageId) && (
+                  <div className="image-import-editor-photo">
+                    {typeof editing.imageUrl === "string" && editing.imageUrl.startsWith("/api/product-images/") && <img src={editing.imageUrl} alt={String(editing.imageAlt || "Current uploaded product image")} />}
+                    <p>Changing the medicine name, category, composition, brand, manufacturer or pack size clears its uploaded photo. Upload a matching photo after saving.</p>
+                  </div>
+                )}
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
@@ -728,11 +756,13 @@ export default function Admin() {
                 >
                   <div className="admin-fields">
                     {Object.entries(editing)
-                      .filter(([key]) => key !== "id")
+                      .filter(([key]) => key !== "id" && !managedImageFields.includes(key) && !sourceFields.includes(key))
                       .map(([key, value]) => (
                         <label key={key}>
                           {key === "old"
                             ? "Original price (₹)"
+                            : key === "orderable"
+                              ? "Enable demo ordering"
                             : key === "archived"
                               ? "Archive (hide from storefront)"
                               : key === "composition"
@@ -744,6 +774,7 @@ export default function Admin() {
                             <input
                               type="checkbox"
                               checked={value}
+                              disabled={key === "orderable" && (editing.price === "" || editing.old === "")}
                               onChange={(e) =>
                                 setEditing({
                                   ...editing,
@@ -768,6 +799,8 @@ export default function Admin() {
                                 : key === "color"
                                   ? ["orange", "blue", "green", "lime"]
                                   : [
+                                      "Medicines",
+                                      "Health & wellness",
                                       "Vitamins & supplements",
                                       "Diabetes care",
                                       "Skin & personal care",
@@ -779,9 +812,9 @@ export default function Admin() {
                                 <option key={v}>{v}</option>
                               ))}
                             </select>
-                          ) : ["notes", "about", "label", ...listMetadataFields].includes(key) ? (
+                          ) : ["notes", "about", "label", "description", ...listMetadataFields].includes(key) ? (
                             <textarea
-                              required={key !== "notes" && !listMetadataFields.includes(key)}
+                              required={key !== "notes" && key !== "description" && !listMetadataFields.includes(key)}
                               maxLength={key === "notes" ? 2000 : listMetadataFields.includes(key) ? 5000 : 1000}
                               placeholder={key === "composition" ? "Use verified ingredient names and strengths" : key === "aliases" ? "Alternative spellings or common product names" : undefined}
                               value={String(value)}
@@ -794,20 +827,20 @@ export default function Admin() {
                             />
                           ) : (
                             <input
-                              required={!metadataFields.includes(key)}
+                              required={!metadataFields.includes(key) && !((key === "price" || key === "old") && Boolean(editing.source))}
                               maxLength={key === "brand" ? 120 : key === "manufacturer" ? 160 : 1000}
                               type={
-                                typeof value === "number" ? "number" : "text"
+                                typeof value === "number" || key === "price" || key === "old" ? "number" : "text"
                               }
                               min={0}
-                              step={1}
+                              step={key === "price" || key === "old" ? "0.01" : 1}
                               value={String(value)}
                               onChange={(e) =>
                                 setEditing({
                                   ...editing,
                                   [key]:
-                                    typeof value === "number"
-                                      ? Number(e.target.value)
+                                    typeof value === "number" || key === "price" || key === "old"
+                                      ? (e.target.value === "" ? "" : Number(e.target.value))
                                       : e.target.value,
                                 })
                               }

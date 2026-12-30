@@ -1,11 +1,6 @@
 import { useState } from 'react';
 import type { Product } from '@/lib/types';
-
-const PRODUCT_PHOTOS: Record<number, string> = {
-  1: '/images/products/multivitamin.jpg',
-  2: '/images/products/bp-monitor.jpg',
-  4: '/images/products/aloe-gel.jpg',
-};
+import {productPhoto} from '@/lib/product-photo';
 
 const TINT_MAP: Record<string, { bg: string; accent: string; soft: string }> = {
   orange: { bg: '#FFF8F0', accent: '#C2691C', soft: '#FFEDD5' },
@@ -68,18 +63,19 @@ function VectorPackshot({ product }: { product: Product }) {
 }
 
 export function ProductVisual({ product }: { product: Product }) {
-  const [imgFailed, setImgFailed] = useState(false);
-  const photo = PRODUCT_PHOTOS[product.id];
+  const selectedPhoto = productPhoto(product);
+  const photo = selectedPhoto?.src;
+  const [failedPhoto, setFailedPhoto] = useState<string | null>(null);
   const palette = TINT_MAP[product.color] || TINT_MAP.blue;
 
-  if (photo && !imgFailed) {
+  if (photo && failedPhoto !== photo) {
     return (
       <div className="w-full h-full flex items-center justify-center bg-[#F6F8FB]">
         <img
           src={photo}
-          alt={product.name}
+          alt={selectedPhoto?.alt || product.name}
           loading="lazy"
-          onError={() => setImgFailed(true)}
+          onError={() => setFailedPhoto(photo)}
           className="w-full h-full object-contain mix-blend-multiply p-2 transition-transform duration-300 group-hover:scale-105"
         />
       </div>

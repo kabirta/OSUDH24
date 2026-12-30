@@ -30,14 +30,15 @@ async function fixture(t, items = [product(1)]) {
 function fakeEngine(beforeNetwork = () => {}) {
   return {
     configured: true, identity: 'https://search.example.test/catalog-v1', created: true,
-    ensures: 0, batches: [], stored: new Map(), result: {ids: [1], total: 1, suggestions: ['Example product 1']},
+    ensures: 0, batches: [], bulkOptions: [], refreshes: 0, stored: new Map(), result: {ids: [1], total: 1, suggestions: ['Example product 1']},
     async ensureIndex() {
       beforeNetwork(); this.ensures += 1;
       const created = this.created; this.created = false;
       return {created};
     },
-    async upsertProducts(documents) {
+    async upsertProducts(documents, options) {
       beforeNetwork(); this.batches.push(structuredClone(documents));
+      this.bulkOptions.push(structuredClone(options));
       await this.beforeWrite?.(documents);
       if (this.failure) throw this.failure;
       const counts = {indexed: 0, deleted: 0, stale: 0};
@@ -46,6 +47,11 @@ function fakeEngine(beforeNetwork = () => {}) {
         else {this.stored.set(item.id, structuredClone(item)); counts[item.archived ? 'deleted' : 'indexed'] += 1;}
       }
       return counts;
+    },
+    async refresh() {
+      beforeNetwork(); this.refreshes += 1;
+      await this.beforeRefresh?.();
+      if (this.refreshFailure) throw this.refreshFailure;
     },
     async search(options) {beforeNetwork(); this.options = options; return this.result;},
   };
@@ -60,7 +66,7 @@ test('search parameters reject ambiguous, excessive, malformed, and control-char
   const invalid = [
     null, {}, 'q=item', new URLSearchParams('q=a&q=b'), new URLSearchParams('offset=1&offset=2'), new URLSearchParams('extra=value'),
     ...[{q: 'x'.repeat(121)}, {brand: 'x'.repeat(121)}, {category: 'x'.repeat(101)}, {q: 'bad\nquery'}, {brand: 'bad\u007fbrand'},
-      {category: 'bad\u0085category'}, {limit: '0'}, {limit: '51'}, {limit: '2.5'}, {limit: ''}, {offset: '-1'}, {offset: '1001'},
+      {category: 'bad\u0085category'}, {limit: '0'}, {limit: '51'}, {limit: '2.5'}, {limit: ''}, {offset: '-1'}, {offset: '1000001'}, {q: 'text', offset: '1001'},
       {offset: '01'}, {limit: ' 2 '}, {offset: '1e2'}, {offset: '99999999999999999'}].map(value => new URLSearchParams(value)),
   ];
   for (const value of invalid) assert.throws(() => parseSearchParams(value), error => error.status === 422);
@@ -73,7 +79,7 @@ test('empty searches and brand directories use active catalog data without Elast
   ]);
   engine.configured = false;
   const catalog = await createCatalogSearch({db, engine});
-  assert.deepEqual(await catalog.brands(), {brands: [{name: 'Alpha Labs', count: 2}, {name: 'Beta', count: 1}]});
+  assert.deepEqual(await catalog.brands(), {brands: [{name: 'Alpha Labs', count: 2}, {name: 'Beta', count: 1}], total: 2, limit: 200, offset: 0});
   const filtered = await catalog.search({brand: 'ALPHA labs', limit: 1, offset: 1});
   assert.equal(filtered.engine, 'catalog');
   assert.equal(filtered.total, 2);
@@ -187,6 +193,8 @@ test('reindex drains bounded batches, preserves revisions, and rejects malformed
   assert.equal(complete.batches, 3);
   assert.equal(complete.pending, 0);
   assert.equal(complete.complete, true);
+  assert.equal(engine.refreshes, 2, 'each explicit bounded reindex refreshes once');
+  assert.ok(engine.bulkOptions.every(options => options.refresh === false));
   assert.ok(engine.batches.every(batch => batch.length <= 100));
   assert.equal((await db.prepare('SELECT revision FROM catalog_search_documents WHERE product_id = 1').get()).revision, 2);
   await assert.rejects(catalog.reindex({maxBatches: 0}), error => error.status === 422);
@@ -194,6 +202,63 @@ test('reindex drains bounded batches, preserves revisions, and rejects malformed
     engine.result = {ids, total: 100, suggestions: []};
     await assert.rejects(catalog.search({query: 'example'}), error => error.status === 503);
   }
+});
+
+test('reindex keeps outbox receipts pending until its final refresh and retries failed refreshes', async t => {
+  const {db, engine, catalog} = await fixture(t, Array.from({length: 205}, (_, index) => product(index + 1)));
+  engine.refreshFailure = new Error('private provider URL and key must stay private');
+  engine.beforeRefresh = async () => {
+    assert.equal(Number((await db.prepare('SELECT COUNT(*) AS count FROM catalog_search_documents WHERE pending = 1').get()).count), 205);
+  };
+  await assert.rejects(catalog.reindex({maxBatches: 3}), error => error.status === 503 && !error.message.includes('private'));
+  assert.equal(engine.batches.length, 3);
+  assert.equal(engine.refreshes, 1);
+  assert.equal(Number((await db.prepare('SELECT COUNT(*) AS count FROM catalog_search_documents WHERE pending = 1').get()).count), 205);
+  engine.refreshFailure = null;
+  const retry = await catalog.reindex({maxBatches: 3});
+  assert.equal(retry.complete, true);
+  assert.equal(retry.pending, 0);
+  assert.equal(retry.processed, 205);
+  assert.equal(engine.refreshes, 2);
+  await catalog.queueProduct(1);
+  await catalog.search({query: 'example'});
+  assert.equal(engine.bulkOptions.at(-1).refresh, true, 'ordinary live search retains wait_for behavior');
+  assert.equal(engine.refreshes, 2, 'ordinary search does not trigger the explicit reindex refresh');
+});
+
+test('explicit large-catalog reindex uses bounded 500-product batches and one final refresh', async t => {
+  const {db, engine, catalog} = await fixture(t, Array.from({length: 23_500}, (_, index) => product(index + 1)));
+  const result = await catalog.reindex({batchSize: 500, maxBatches: 47});
+  assert.deepEqual(result, {queued: 23_500, processed: 23_500, indexed: 23_500, deleted: 0, stale: 0, batches: 47, pending: 0, complete: true});
+  assert.equal(engine.refreshes, 1);
+  assert.equal(engine.batches.length, 47);
+  assert.ok(engine.batches.every(batch => batch.length === 500));
+  assert.ok(engine.bulkOptions.every(options => options.refresh === false));
+  assert.equal(Number((await db.prepare('SELECT COUNT(*) AS count FROM catalog_search_documents WHERE pending = 1').get()).count), 0);
+});
+
+test('invalid explicit reindex batch sizes fail before provider setup or database queue changes', async t => {
+  const {db, engine, catalog} = await fixture(t);
+  for (const batchSize of [0, -1, 501, 1.5, '500', null, Infinity]) await assert.rejects(catalog.reindex({batchSize}), error => error.status === 422);
+  assert.equal(engine.ensures, 0);
+  assert.equal(Number((await db.prepare('SELECT COUNT(*) AS count FROM catalog_search_documents').get()).count), 0);
+});
+
+test('edits made while the final refresh runs retain their newer pending revision', async t => {
+  const {db, engine, catalog} = await fixture(t);
+  engine.beforeRefresh = async () => {
+    engine.beforeRefresh = null;
+    await db.transaction(async tx => {
+      await tx.prepare('UPDATE products SET data = ? WHERE id = 1').run(JSON.stringify(product(1, {price: 300})));
+      await catalog.queueProduct(1, tx);
+    });
+  };
+  const result = await catalog.reindex({maxBatches: 1});
+  assert.equal(result.complete, false);
+  assert.equal(result.pending, 1);
+  assert.deepEqual({...await db.prepare('SELECT revision,pending FROM catalog_search_documents WHERE product_id = 1').get()}, {revision: 2, pending: 1});
+  assert.equal((await catalog.reindex({maxBatches: 1})).complete, true);
+  assert.equal(engine.stored.get(1).price, 300);
 });
 
 test('reindex CLI rejects invalid arguments and missing configuration before opening a database', async t => {
@@ -205,6 +270,12 @@ test('reindex CLI rejects invalid arguments and missing configuration before ope
   await assert.rejects(run(process.execPath, [script, '--max-batches', '0'], {cwd: directory, env}), error => {
     assert.equal(error.code, 1);
     assert.match(error.stderr, /between 1 and 100000/);
+    assert.equal(error.stderr.includes('private-should-not-be-read'), false);
+    return true;
+  });
+  for (const batchSize of ['0', '501', '1.5']) await assert.rejects(run(process.execPath, [script, '--batch-size', batchSize], {cwd: directory, env}), error => {
+    assert.equal(error.code, 1);
+    assert.match(error.stderr, /between 1 and 500/);
     assert.equal(error.stderr.includes('private-should-not-be-read'), false);
     return true;
   });

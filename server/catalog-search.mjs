@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {HttpError} from './errors.mjs';
 import {catalogSearchCategory} from './elasticsearch.mjs';
+import {activeCatalogSql, catalogJsonText} from './imported-catalog.mjs';
 
 const SEARCH_UNAVAILABLE = 'Product search is currently unavailable. Please browse the catalog or try again later.';
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/;
@@ -24,7 +25,7 @@ function searchOptions({query = '', brand = '', category = '', limit = 20, offse
     category: queryText(category, 100, 'category'),
     limit, offset,
   };
-  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50 || !Number.isSafeInteger(offset) || offset < 0 || offset > 1000) {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50 || !Number.isSafeInteger(offset) || offset < 0 || offset > (options.query ? 1000 : 1_000_000)) {
     throw new HttpError(422, 'Choose a valid search page.');
   }
   options.category = folded(options.category) === 'all' ? '' : catalogSearchCategory(options.category);
@@ -47,6 +48,25 @@ export function parseSearchParams(params) {
     query: params.get('q') ?? '', brand: params.get('brand') ?? '', category: params.get('category') ?? '',
     limit: pageValue('limit', 20), offset: pageValue('offset', 0),
   });
+}
+
+export function parseBrandParams(params) {
+  if (!(params instanceof URLSearchParams)) throw new HttpError(422, 'Enter valid brand parameters.');
+  for (const key of params.keys()) if (!['q', 'limit', 'offset'].includes(key) || params.getAll(key).length !== 1) throw new HttpError(422, 'Enter valid brand parameters once each.');
+  const number = (key, fallback) => {
+    const value = params.get(key);
+    if (value === null) return fallback;
+    if (!/^(?:0|[1-9]\d*)$/.test(value)) throw new HttpError(422, 'Choose a valid brand page.');
+    return Number(value);
+  };
+  return {query: params.get('q') ?? '', limit: number('limit', 200), offset: number('offset', 0)};
+}
+
+function normalizedSql(expression) {
+  // Input writers normalize whitespace; this also supports older catalog rows.
+  let result = `TRIM(COALESCE(${expression},''))`;
+  for (let index = 0; index < 10; index += 1) result = `REPLACE(${result},'  ',' ')`;
+  return result;
 }
 
 function validId(id) {
@@ -120,10 +140,17 @@ export async function createCatalogSearch({db, engine}) {
     try {return await preparing;} finally {preparing = undefined;}
   }
 
-  async function flushBatch() {
+  async function acknowledgeRows(rows) {
+    await db.transaction(async tx => {
+      const acknowledge = tx.prepare('UPDATE catalog_search_documents SET pending = 0 WHERE product_id = ? AND revision = ?');
+      for (const row of rows) await acknowledge.run(row.id, row.revision);
+    });
+  }
+
+  async function flushBatch({refresh = true, afterId = 0, deferAcknowledgement = false, batchSize = BATCH_SIZE} = {}) {
     const rows = await db.prepare(`SELECT d.product_id AS id,d.revision,p.data
       FROM catalog_search_documents d LEFT JOIN products p ON p.id = d.product_id
-      WHERE d.pending = 1 ORDER BY d.product_id LIMIT ?`).all(BATCH_SIZE);
+      WHERE d.pending = 1 AND d.product_id > ? ORDER BY d.product_id LIMIT ?`).all(afterId, batchSize);
     if (!rows.length) return {processed: 0, indexed: 0, deleted: 0, stale: 0};
     const documents = rows.map(row => {
       const product = row.data ? readProduct(row) : null;
@@ -133,23 +160,31 @@ export async function createCatalogSearch({db, engine}) {
     });
     // An all-or-retry batch: failed/partial provider writes stay pending. External
     // versions make retries safe, and the revision check preserves newer edits.
-    const counts = await engine.upsertProducts(documents);
-    await db.transaction(async tx => {
-      const acknowledge = tx.prepare('UPDATE catalog_search_documents SET pending = 0 WHERE product_id = ? AND revision = ?');
-      for (const row of rows) await acknowledge.run(row.id, row.revision);
-    });
-    return {processed: rows.length, indexed: counts?.indexed || 0, deleted: counts?.deleted || 0, stale: counts?.stale || 0};
+    const counts = await engine.upsertProducts(documents, {refresh});
+    if (!deferAcknowledgement) await acknowledgeRows(rows);
+    return {processed: rows.length, indexed: counts?.indexed || 0, deleted: counts?.deleted || 0, stale: counts?.stale || 0,
+      ...(deferAcknowledgement ? {receipts: rows.map(row => ({id: row.id, revision: row.revision})), lastId: Number(rows.at(-1).id)} : {})};
   }
 
-  async function catalogProducts() {
-    return (await db.prepare('SELECT id,data FROM products ORDER BY id').all()).map(readProduct);
+  function browseWhere({brand, category}) {
+    const clauses = [activeCatalogSql(db)];
+    const values = [];
+    if (brand) {clauses.push(`LOWER(${normalizedSql(catalogJsonText(db, 'brand'))}) = ?`); values.push(folded(brand));}
+    if (category) {
+      const type = normalizedSql(catalogJsonText(db, 'type'));
+      clauses.push(`LOWER(CASE WHEN LOWER(${type}) = 'ayurveda & wellness' THEN 'Skin & personal care' ELSE ${type} END) = ?`);
+      values.push(folded(category));
+    }
+    return {where: clauses.join(' AND '), values};
   }
 
   async function search(input = {}) {
     const options = searchOptions(input);
     if (!options.query) {
-      const products = (await catalogProducts()).filter(product => matches(product, options));
-      return {...options, products: products.slice(options.offset, options.offset + options.limit), total: products.length, engine: 'catalog', suggestions: []};
+      const {where, values} = browseWhere(options);
+      const rows = await db.prepare(`SELECT id,data FROM products WHERE ${where} ORDER BY id LIMIT ? OFFSET ?`).all(...values, options.limit, options.offset);
+      const count = await db.prepare(`SELECT COUNT(*) AS count FROM products WHERE ${where}`).get(...values);
+      return {...options, products: rows.map(readProduct), total: Number(count.count), engine: 'catalog', suggestions: []};
     }
     try {
       await prepareIndex();
@@ -176,32 +211,40 @@ export async function createCatalogSearch({db, engine}) {
     }
   }
 
-  async function brands() {
-    const grouped = new Map();
-    for (const product of await catalogProducts()) {
-      if (product.archived || typeof product.brand !== 'string' || CONTROL_CHARACTERS.test(product.brand)) continue;
-      const name = normalized(product.brand);
-      if (!name || name.length > 120) continue;
-      const key = folded(name);
-      const entry = grouped.get(key) || {name, count: 0};
-      entry.count += 1;
-      grouped.set(key, entry);
-    }
-    return {brands: [...grouped.values()].sort((a, b) => a.name.localeCompare(b.name, 'en', {sensitivity: 'base'}) || a.name.localeCompare(b.name, 'en'))};
+  async function brands({query = '', limit = 200, offset = 0} = {}) {
+    const q = folded(queryText(query, 120, 'brand search'));
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200 || !Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) throw new HttpError(422, 'Choose a valid brand page.');
+    const name = normalizedSql(catalogJsonText(db, 'brand'));
+    const contains = db.dialect === 'postgres' ? `STRPOS(LOWER(${name}),?) > 0` : `INSTR(LOWER(${name}),?) > 0`;
+    const where = `${activeCatalogSql(db)} AND LENGTH(${name}) BETWEEN 1 AND 120${q ? ` AND ${contains}` : ''}`;
+    const values = q ? [q] : [];
+    const grouped = `SELECT MIN(${name}) AS name,COUNT(*) AS count FROM products WHERE ${where} GROUP BY LOWER(${name})`;
+    const total = await db.prepare(`SELECT COUNT(*) AS count FROM (${grouped}) AS catalog_brands`).get(...values);
+    const rows = await db.prepare(`SELECT name,count FROM (${grouped}) AS catalog_brands ORDER BY LOWER(name),name LIMIT ? OFFSET ?`).all(...values, limit, offset);
+    return {brands: rows.map(row => ({name: row.name, count: Number(row.count)})), total: Number(total.count), limit, offset};
   }
 
-  async function reindex({maxBatches = 1000} = {}) {
+  async function reindex({maxBatches = 1000, batchSize = BATCH_SIZE} = {}) {
     if (!Number.isSafeInteger(maxBatches) || maxBatches < 1 || maxBatches > 100000) throw new HttpError(422, 'Choose between 1 and 100000 indexing batches.');
+    if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 500) throw new HttpError(422, 'Choose between 1 and 500 products per indexing batch.');
     try {
       const prepared = await prepareIndex();
       const queued = prepared.queued ?? await db.transaction(queueAll);
       const summary = {queued, processed: 0, indexed: 0, deleted: 0, stale: 0, batches: 0};
+      const receipts = [];
+      let afterId = 0;
       while (summary.batches < maxBatches) {
-        const batch = await flushBatch();
+        const batch = await flushBatch({refresh: false, afterId, deferAcknowledgement: true, batchSize});
         if (!batch.processed) break;
+        receipts.push(batch.receipts);
+        afterId = batch.lastId;
         summary.batches += 1;
         for (const key of ['processed', 'indexed', 'deleted', 'stale']) summary[key] += batch[key];
       }
+      // Bulk writes are durable before becoming searchable. Keep their outbox
+      // receipts pending until the single index-scoped refresh succeeds.
+      await engine.refresh();
+      for (const batch of receipts) await acknowledgeRows(batch);
       const pending = Number((await db.prepare('SELECT COUNT(*) AS count FROM catalog_search_documents WHERE pending = 1').get()).count);
       return {...summary, pending, complete: pending === 0};
     } catch (error) {

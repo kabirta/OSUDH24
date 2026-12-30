@@ -210,6 +210,35 @@ test('bulk indexing projects only public fields and external revisions never ent
   assert.equal(recorded.options.body.includes('private-value'), false);
 });
 
+test('explicit reindex bulk writes and final refresh stay scoped to the configured index', async () => {
+  const calls = [];
+  const client = setup(async (url, options) => {
+    calls.push({url, method: options.method});
+    return url.endsWith('/_refresh')
+      ? json({_shards: {total: 2, successful: 1, failed: 0}})
+      : json({errors: false, items: [{index: {_id: '1', status: 201}}]});
+  });
+  await client.upsertProducts([item(1, {_searchVersion: 1})], {refresh: false});
+  await client.refresh();
+  await client.upsertProducts([item(1, {_searchVersion: 2})]);
+  assert.deepEqual(calls, [
+    {url: `https://search.example.test/${INDEX}/_bulk?refresh=false`, method: 'POST'},
+    {url: `https://search.example.test/${INDEX}/_refresh`, method: 'POST'},
+    {url: `https://search.example.test/${INDEX}/_bulk?refresh=wait_for`, method: 'POST'},
+  ]);
+  await assert.rejects(client.upsertProducts([item()], {refresh: 'false'}), error => error.status === 422);
+  assert.equal(calls.length, 3, 'invalid refresh options make no network request');
+});
+
+test('refresh failures and incomplete shard responses cannot be reported as a completed index refresh', async () => {
+  for (const body of [{}, {_shards: {total: 2, successful: 1, failed: 1}}, {_shards: {total: 1, successful: 2, failed: 0}}]) {
+    const client = setup(async () => json(body));
+    await assert.rejects(client.refresh(), error => error.status === 503 && error.code === 'INCOMPLETE_REFRESH');
+  }
+  const client = setup(async () => {throw new Error('private-provider-url-and-key');});
+  await assert.rejects(client.refresh(), error => error.status === 503 && !error.message.includes('private'));
+});
+
 test('bulk partial failures are rejected and only an external revision conflict is stale-success', async () => {
   const stale = setup(async () => json({errors: true, items: [{index: {_id: '1', status: 409, error: {type: 'version_conflict_engine_exception'}}}]}));
   assert.deepEqual(await stale.upsertProducts([item(1, {_searchVersion: 3})]), {indexed: 0, deleted: 0, stale: 1});
@@ -223,6 +252,21 @@ test('bulk partial failures are rejected and only an external revision conflict 
     const client = setup(async () => json(body));
     await assert.rejects(client.upsertProducts([item(1, {_searchVersion: 4})]), error => error.status === 503 && !error.message.includes('secret'));
   }
+});
+
+test('legacy integer search mappings omit fractional and absent prices without changing catalog money', async () => {
+  let body;
+  const client = setup(async (url, options) => {
+    body = options.body;
+    return json({errors: false, items: [{index: {_id: '1', status: 201}}]});
+  });
+  const product = item(1, {price: 12.34, old: null});
+  await client.upsertProducts([product]);
+  const document = JSON.parse(body.trim().split('\n')[1]);
+  assert.equal(Object.hasOwn(document, 'price'), false);
+  assert.equal(Object.hasOwn(document, 'old'), false);
+  assert.equal(product.price, 12.34);
+  assert.equal(product.old, null);
 });
 
 test('invalid indexing batches do not make partial outbound writes', async () => {
