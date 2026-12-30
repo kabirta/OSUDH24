@@ -97,14 +97,12 @@
 @media (max-width: 1023px) {
   .store-hero { padding-top: 32px; }
   .store-hero-layout { gap: 24px; }
-  .store-hero-photo { height: 240px; }
+  .store-hero-photo, .store-hero-layout > div:last-child { display: none; }
   .store-doctors { padding: 0; }
 }
 @media (max-width: 767px) {
   html:has(.storefront) { scroll-padding-top: 192px; }
   .store-header nav { gap: 24px; }
-  .store-hero-photo { display: none; }
-  .store-hero-layout > div:last-child { display: none; }
   .store-about-grid { grid-template-columns: 1fr; gap: 24px; }
   .store-product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .store-product { padding: 12px; }
