@@ -13,11 +13,13 @@ interface Props {
   busy: boolean;
   actions: BackendActions;
   onProfile: () => void;
+  onBack?: () => void;
+  onRequireSignIn?: () => void;
   initialDoctorId?: string | null;
   initialTime?: string;
 }
 
-export function Doctors({state, busy, actions, onProfile, initialDoctorId = null, initialTime = ''}: Props) {
+export function Doctors({state, busy, actions, onProfile, onBack, onRequireSignIn, initialDoctorId = null, initialTime = ''}: Props) {
   const {doctors, availability, profile} = state;
   const [filter, setFilter] = useState('All');
   const [selected, setSelected] = useState<string | null>(initialDoctorId);
@@ -44,6 +46,10 @@ export function Doctors({state, busy, actions, onProfile, initialDoctorId = null
 
   async function book(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!state.auth.user && onRequireSignIn) {
+      onRequireSignIn();
+      return;
+    }
     if (mutationInProgress.current || busy || !doctor) return;
     if (!patient.trim() || !selectedDate || !time || booked(time)) {
       setError('Choose a patient name and an available date and time.');
@@ -74,10 +80,18 @@ export function Doctors({state, busy, actions, onProfile, initialDoctorId = null
   }
 
   return (
-    <div className="commerce doctors" aria-busy={disabled}>
-      <span className="demo-chip">FICTIONAL DOCTORS · DEMO BOOKINGS</span>
-      <h2>Consult doctors</h2>
-      <p>Explore sample profiles and reserve a saved demo appointment. No real doctor, payment or video call is connected.</p>
+    <div className="commerce doctors o24-doctors-page" aria-busy={disabled}>
+      <div className="o24-doctors-hero">
+        <div>
+          <h2>Consult Trusted <em>Doctors</em></h2>
+          <p>Browse doctor profiles, check specialties and consultation fees, and reserve a convenient time slot.</p>
+        </div>
+        {onBack && (
+          <button type="button" className="o24-doctors-back" onClick={onBack}>
+            ← Back to Store
+          </button>
+        )}
+      </div>
       {error && <p role="alert" className="form-message">{error}</p>}
       {confirmed ? (
         <div className="confirmation">
@@ -142,7 +156,13 @@ export function Doctors({state, busy, actions, onProfile, initialDoctorId = null
                 </button>
                 {details === item.id && <div className="doctor-bio"><b>{item.qualification}</b><p>{item.about}</p><small>Fictional profile for demonstration; credentials are illustrative.</small></div>}
                 <div className="doctor-fee"><span>Demo video visit</span><b>₹{item.fee}</b></div>
-                <button disabled={disabled} className="primary" aria-label={`Book appointment with ${item.name}`} onClick={() => selectDoctor(item.id)}>
+                <button disabled={disabled} className="primary" aria-label={`Book appointment with ${item.name}`} onClick={() => {
+                  if (!state.auth.user && onRequireSignIn) {
+                    onRequireSignIn();
+                  } else {
+                    selectDoctor(item.id);
+                  }
+                }}>
                   Book appointment
                 </button>
               </article>

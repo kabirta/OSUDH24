@@ -1,0 +1,374 @@
+/* Clean, Structured Cool-Tone Osudh24 Footer */
+.o24-footer {
+  background: #f7faff;
+  border-top: 1px solid #d5e2fa;
+  color: #334155;
+  font-family: 'Poppins', sans-serif;
+}
+
+.o24-footer-inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 48px 24px 44px;
+}
+
+.o24-footer-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 0.9fr 1.15fr 1fr 1.15fr;
+  gap: 32px;
+  align-items: start;
+}
+
+/* Brand Column */
+.o24-footer-logo-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.o24-footer-logo-link img {
+  display: block;
+  width: auto;
+  height: 50px;
+  object-fit: contain;
+}
+
+.o24-footer-tagline {
+  margin: 14px 0 0;
+  max-width: 260px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #52637d;
+}
+
+/* Link Columns */
+.o24-footer-col h4 {
+  margin: 4px 0 14px;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #0f2952;
+}
+
+.o24-footer-col ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.o24-footer-col button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #475569;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: color 140ms ease, transform 140ms ease;
+}
+
+.o24-footer-col button:hover {
+  color: #3b6fd8;
+  transform: translateX(2px);
+}
+
+/* Contact Column */
+.o24-footer-contacts {
+  gap: 12px !important;
+}
+
+.o24-footer-contacts a,
+.o24-fc-static {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: #0f2952;
+}
+
+.o24-footer-contacts a:hover strong {
+  color: #3b6fd8;
+}
+
+.o24-fc-ico {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #e4ecfc;
+  color: #1e40af;
+  flex-shrink: 0;
+}
+
+.o24-footer-contacts small {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #64748b;
+  line-height: 1.2;
+}
+
+.o24-footer-contacts strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f2952;
+  line-height: 1.35;
+  transition: color 140ms ease;
+}
+
+/* Bottom Bar */
+.o24-footer-bottom {
+  background: #0f2952;
+  color: #cbd5e1;
+}
+
+.o24-footer-bottom-inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 15px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 12px;
+}
+
+.o24-footer-bottom-inner button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #e2e8f0;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.o24-footer-bottom-inner button:hover {
+  color: #ffffff;
+  text-decoration: underline;
+}
+
+/* Always-Open About Osudh24 Section */
+.o24-about-section {
+  background: #ffffff;
+  border-top: 1px solid #edf1f6;
+  padding: 52px 0 44px;
+  scroll-margin-top: 120px;
+}
+
+.o24-about-inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.o24-about-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 36px;
+  align-items: start;
+}
+
+.o24-about-eyebrow {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #3b6fd8;
+  margin-bottom: 6px;
+}
+
+.o24-about-title {
+  margin: 0;
+  font-family: 'Poppins', sans-serif;
+  font-size: clamp(24px, 2.5vw, 32px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: #0f2952;
+  line-height: 1.2;
+}
+
+.o24-about-title em {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-style: italic;
+  font-weight: 600;
+  font-size: 1.1em;
+  color: #3b6fd8;
+}
+
+.o24-about-copy {
+  margin: 12px 0 0;
+  font-size: 14.5px;
+  line-height: 1.72;
+  color: #475569;
+  max-width: 660px;
+}
+
+.o24-about-pillars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 24px;
+}
+
+.o24-about-pillar {
+  padding: 16px;
+  border-radius: 14px;
+  background: #f5f8ff;
+  border: 1px solid #dde7f8;
+}
+
+.o24-about-pillar strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f2952;
+  margin-bottom: 4px;
+}
+
+.o24-about-pillar p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #52637d;
+}
+
+.o24-about-news-card {
+  padding: 22px 24px;
+  border-radius: 18px;
+  background: #f5f8ff;
+  border: 1px solid #d5e2fa;
+}
+
+.o24-about-news-card h3 {
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 700;
+  color: #0f2952;
+}
+
+.o24-about-news-card > p {
+  margin: 0 0 16px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #52637d;
+}
+
+.o24-about-news-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.o24-about-news-form label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.o24-about-news-row {
+  display: flex;
+  gap: 8px;
+}
+
+.o24-about-news-row input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0 14px;
+  border: 1px solid #c7d8f9;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #0f2952;
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.o24-about-news-row input:focus {
+  border-color: #3b6fd8;
+}
+
+.o24-about-news-row button {
+  height: 42px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: #3b6fd8;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: none;
+}
+
+.o24-about-news-row button:hover:not(:disabled) {
+  background: #2b5bc4;
+}
+
+.o24-about-faqs {
+  margin-top: 34px;
+  padding-top: 28px;
+  border-top: 1px solid #edf1f6;
+}
+
+.o24-about-faqs h3 {
+  margin: 0 0 12px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #0f2952;
+}
+
+/* Responsive */
+@media (max-width: 1100px) {
+  .o24-footer-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 28px;
+  }
+  .o24-footer-brand {
+    grid-column: 1 / -1;
+  }
+  .o24-about-top {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+}
+
+@media (max-width: 720px) {
+  .o24-about-pillars {
+    grid-template-columns: 1fr;
+  }
+  .o24-about-news-row {
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 640px) {
+  .o24-footer-inner {
+    padding: 36px 18px 32px;
+  }
+  .o24-footer-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 24px 16px;
+  }
+  .o24-footer-brand,
+  .o24-footer-col:last-child {
+    grid-column: 1 / -1;
+  }
+  .o24-footer-bottom-inner {
+    padding: 14px 18px;
+  }
+}

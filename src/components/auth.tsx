@@ -9,6 +9,18 @@ interface Props {
   onSuccess: () => void;
   onContinue?: () => void;
   mode?: 'login' | 'link';
+  intent?: 'login' | 'signup';
+}
+
+function GoogleMarkSvg() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.7-5.5 3.7-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.9 1.5l2.7-2.6C16.9 3.1 14.7 2 12 2 6.5 2 2 6.5 2 12s4.5 10 10 10c5.8 0 9.6-4.1 9.6-9.8 0-.7-.1-1.2-.2-1.7H12Z" />
+      <path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.2-.2-1.7H12v3.9h5.5c-.1.9-.7 2.2-2.1 3l3.3 2.6c1.9-1.8 2.9-4.4 2.9-7.8Z" />
+      <path fill="#FBBC05" d="M6 13.8a6 6 0 0 1 0-3.6V7.5H2.6a10 10 0 0 0 0 9L6 13.8Z" />
+      <path fill="#34A853" d="M12 22c2.7 0 5-.9 6.7-2.5L15.4 17c-.9.6-2 1-3.4 1-2.6 0-4.9-1.8-5.7-4.2L2.9 16.5A10 10 0 0 0 12 22Z" />
+    </svg>
+  );
 }
 
 interface OtpChallenge {
@@ -34,7 +46,7 @@ function clockLabel(seconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-export function AuthPanel({state, actions, busy, onSuccess, onContinue, mode = 'login'}: Props) {
+export function AuthPanel({state, actions, busy, onSuccess, onContinue, mode = 'login', intent = 'login'}: Props) {
   const [mobile, setMobile] = useState('');
   const [code, setCode] = useState('');
   const [challenge, setChallenge] = useState<OtpChallenge | null>(null);
@@ -174,14 +186,14 @@ export function AuthPanel({state, actions, busy, onSuccess, onContinue, mode = '
 
   return (
     <div className="commerce auth-panel" aria-busy={disabled}>
-      <h2>{linking ? 'Add a sign-in method' : 'Sign in to Osudh24'}</h2>
-      <p>{linking ? 'Connect another way to sign in to your existing account.' : 'Sign in to keep your profile, prescriptions and saved history together.'}</p>
+      <h2>{linking ? 'Add a sign-in method' : intent === 'signup' ? 'Create your account' : 'Welcome back'}</h2>
+      <p>{linking ? 'Connect another way to sign in to your existing account.' : intent === 'signup' ? 'Join Osudh24 for 18%–60% off on medicines, Rx uploads & lab care.' : 'Sign in to access your profile, prescriptions and saved orders.'}</p>
       {error && <p className="form-message" role="alert">{error}</p>}
       {message && <p className="form-message" role="status">{message}</p>}
 
       <button type="button" className="auth-google" disabled={disabled || !googleReady || googleLinked || !googlePrepared} onClick={googleSignIn}>
-        <span className="auth-google-mark" aria-hidden="true">G</span>
-        {pending === 'google' ? 'Opening Google…' : googleLinked ? 'Google connected' : googleReady && !googlePrepared && !googlePreparationError ? 'Preparing Google…' : linking ? 'Connect Google' : 'Continue with Google'}
+        <GoogleMarkSvg />
+        {pending === 'google' ? 'Opening Google…' : googleLinked ? 'Google connected' : googleReady && !googlePrepared && !googlePreparationError ? 'Preparing Google…' : linking ? 'Connect Google' : intent === 'signup' ? 'Sign up with Google' : 'Continue with Google'}
         {googleLinked && <Check size={17} />}
       </button>
       {!googleReady && !googleLinked && <p className="auth-hint">Google sign-in is not configured yet.</p>}

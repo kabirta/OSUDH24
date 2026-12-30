@@ -3,6 +3,7 @@ import {ChevronLeft, ChevronRight, Minus, Plus} from 'lucide-react';
 import type {Product} from '@/lib/types';
 import {money, productPricing} from '@/lib/product-display';
 import {ProductVisual} from './product-visual';
+import {BrandHeading} from './brand-heading';
 
 interface CardProps {
   product: Product;
@@ -76,7 +77,7 @@ export function MedicineProductShelf(props: ShelfProps) {
     track.current?.scrollBy({left: direction * Math.max(240, track.current.clientWidth * 0.8), behavior});
   };
   return <section className="medicine-product-shelf" aria-label={props.title}>
-    <div className="medicine-shelf-heading"><h2>{props.title}</h2><div>
+    <div className="medicine-shelf-heading"><h2><BrandHeading text={props.title} /></h2><div>
       {props.onBrowse && <button type="button" className="medicine-text-action" onClick={props.onBrowse}>See all<ChevronRight size={13} /></button>}
       {props.onClear && <button type="button" className="medicine-text-action medicine-clear-history" onClick={props.onClear}>Clear</button>}
       {navigation.overflow && <>

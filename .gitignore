@@ -3,7 +3,7 @@ dist/
 *.tsbuildinfo
 .DS_Store
 .pnpm-store/
-data/
+/data/
 .env*
 !.env.example
 .vercel/

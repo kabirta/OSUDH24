@@ -33,9 +33,9 @@
 .store-product .product-stock-pending { font-size: 11px; margin-top: 8px; }
 .store-product-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
 .store-product-price { font-size: 19px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
-.store-add { min-height: 48px; border: 1px solid var(--orange, #f97316); background: var(--orange, #f97316); color: #122038; border-radius: 8px; padding: 8px 16px; font-size: 13px; font-weight: 600; }
-.store-add:hover:not(:disabled) { background: var(--orange-hover, #ea580c); border-color: var(--orange-hover, #ea580c); }
-.store-add:disabled { color: var(--muted); background: #f4f6f9; border-color: var(--border); opacity: 1; }
+.store-add { min-height: 44px; border: 1px solid #3b6fd8; background: #3b6fd8; color: #fff; border-radius: 10px; padding: 8px 18px; font-size: 13px; font-weight: 700; box-shadow: none; transition: background-color 150ms, transform 150ms; }
+.store-add:hover:not(:disabled) { background: #2b5bc4; border-color: #2b5bc4; transform: translateY(-1px); }
+.store-add:disabled { color: var(--muted); background: #f4f6f9; border-color: var(--border); box-shadow: none; opacity: 1; }
 .store-service-section { padding: 32px 0; }
 .store-prescription { background: var(--blue-deep, #132a74); color: #fff; border-radius: 8px; padding: 24px; display: flex; flex-direction: column; justify-content: space-between; }
 .store-prescription h2 { font-size: 24px; line-height: 1.25; }

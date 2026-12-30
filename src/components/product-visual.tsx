@@ -3,7 +3,7 @@ import type { Product } from '@/lib/types';
 import {productPhoto} from '@/lib/product-photo';
 
 const TINT_MAP: Record<string, { bg: string; accent: string; soft: string }> = {
-  orange: { bg: '#FFF8F0', accent: '#C2691C', soft: '#FFEDD5' },
+  orange: { bg: '#F1F5FE', accent: '#3B6FD8', soft: '#E4ECFC' },
   blue: { bg: '#F2F7FF', accent: '#1E4FA8', soft: '#DBEAFE' },
   green: { bg: '#F1FBF6', accent: '#0F8C4A', soft: '#D1FAE5' },
   lime: { bg: '#F4FBF1', accent: '#15803D', soft: '#DCFCE7' },

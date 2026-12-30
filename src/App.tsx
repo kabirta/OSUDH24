@@ -10,11 +10,15 @@ import {
 } from 'lucide-react';
 import { AuthPanel } from '@/components/auth';
 import {isMobileLoginPage, MobileLoginPage} from '@/components/mobile-login';
+import '@/components/auth-popup.css';
 import { Commerce } from '@/components/commerce';
 import { Doctors } from '@/components/doctors';
 import { LocationPicker } from '@/components/location-picker';
 import { ProductDetails } from '@/components/product-details';
-import { MedicineDiscovery } from '@/components/medicine-discovery';
+import { MedicineDiscovery, PromoBannersCarousel } from '@/components/medicine-discovery';
+import { LabTestsPage } from '@/components/lab-tests-page';
+import { AppDownloadBanner } from '@/components/app-download-banner';
+import { SiteFooter } from '@/components/site-footer';
 import { MedicineHeader } from '@/components/medicine-header';
 import { MedicineFilters, type MedicineSort } from '@/components/medicine-filters';
 import { MedicineProductCard, MedicineProductShelf } from '@/components/medicine-product-card';
@@ -113,6 +117,9 @@ function App() {
   const [catalogScrollRequest, setCatalogScrollRequest] = useState(0);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [homeScrollRequest, setHomeScrollRequest] = useState(0);
+  const [aboutFocused, setAboutFocused] = useState(false);
+  const [labPageOpen, setLabPageOpen] = useState(false);
+  const [doctorsPageOpen, setDoctorsPageOpen] = useState(false);
   const [orderBarDismissed, setOrderBarDismissed] = useState(false);
   const catalogVersion = state.catalogVersion ?? JSON.stringify(products);
   const catalogSearch = useCatalogSearch({ query, category: filter, brand, sort, minPrice, maxPrice, availability, version: catalogVersion });
@@ -122,6 +129,7 @@ function App() {
   const closeProduct = useCallback(() => setSelectedProduct(null), []);
   const [panel, setPanel] = useState<string | null>(null);
   const [authReturn, setAuthReturn] = useState('account');
+  const [authTab, setAuthTab] = useState<'login' | 'signup'>('signup');
   const [locationGeneration, setLocationGeneration] = useState(0);
   const [notice, setNotice] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -131,11 +139,43 @@ function App() {
 
   const fileInput = useRef<HTMLInputElement>(null);
   const locationGenerationRef = useRef(0);
+  const aboutScrollTimerRef = useRef<number | null>(null);
+  const panelRef = useRef<string | null>(null);
+  const productRef = useRef<Product | null>(null);
+  const userRef = useRef<typeof state.auth.user>(null);
+  panelRef.current = panel;
+  productRef.current = selectedProduct;
+  userRef.current = state.auth.user;
 
   const locationLabel = state.locationPin ? `PIN ${state.locationPin}` : 'Select WB PIN';
   const count = Object.values(cart).reduce((sum, qty) => sum + qty, 0);
   const requiresSignIn =
     !!panel && ['account', 'doctors', 'prescription'].includes(panel) && !state.auth.user;
+  const isSplitAuthModal =
+    !!panel && (panel === 'auth' || requiresSignIn) && panel !== 'link-auth';
+
+  // Auto-open welcome Login/Signup popup 10s after opening site (once per visit if signed out)
+  const hasSignedInUser = Boolean(state.auth.user);
+  useEffect(() => {
+    if (loading || hasSignedInUser) return;
+    try {
+      if (window.sessionStorage.getItem('osudh24_welcome_popup_seen_v2')) return;
+    } catch {
+      // Ignore storage access errors in restricted browsing modes.
+    }
+    const timer = window.setTimeout(() => {
+      if (userRef.current || panelRef.current || productRef.current) return;
+      try {
+        window.sessionStorage.setItem('osudh24_welcome_popup_seen_v2', '1');
+      } catch {
+        // Ignore storage write errors.
+      }
+      setAuthTab('signup');
+      setAuthReturn('account');
+      setPanel('auth');
+    }, 10000);
+    return () => window.clearTimeout(timer);
+  }, [loading, hasSignedInUser]);
 
   useEffect(() => {
     setFile(null);
@@ -197,6 +237,9 @@ function App() {
   };
 
   const showCatalog = () => {
+    setAboutFocused(false);
+    setLabPageOpen(false);
+    setDoctorsPageOpen(false);
     setCatalogOpen(true);
     setCatalogScrollRequest(value => value + 1);
   };
@@ -215,11 +258,30 @@ function App() {
   };
 
   const goHome = () => {
+    if (aboutScrollTimerRef.current !== null) {
+      window.clearTimeout(aboutScrollTimerRef.current);
+      aboutScrollTimerRef.current = null;
+    }
     if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+    setAboutFocused(false);
+    setLabPageOpen(false);
+    setDoctorsPageOpen(false);
     clearFilters(); setCatalogOpen(false); setHomeScrollRequest(value => value + 1);
   };
 
+  const openLabTestsPage = () => {
+    setAboutFocused(false);
+    setPanel(null);
+    setDoctorsPageOpen(false);
+    setCatalogOpen(false);
+    setLabPageOpen(true);
+    window.scrollTo({top: 0, behavior: reduced ? 'instant' : 'smooth'});
+  };
+
   const browse = (category = 'All') => {
+    setAboutFocused(false);
+    setLabPageOpen(false);
+    setDoctorsPageOpen(false);
     clearFilters(); setFilter(category); showCatalog();
   };
 
@@ -252,9 +314,14 @@ function App() {
   };
 
   const openDoctorBooking = (doctorId: string | null = null, slot = '') => {
+    setAboutFocused(false);
     setSelectedDoctor(doctorId);
     setSelectedSlot(slot);
-    setPanel('doctors');
+    setPanel(null);
+    setLabPageOpen(false);
+    setCatalogOpen(false);
+    setDoctorsPageOpen(true);
+    window.scrollTo({top: 0, behavior: reduced ? 'instant' : 'smooth'});
   };
 
   const handleBannerCoupon = () => {
@@ -282,14 +349,35 @@ function App() {
 
   if (isMobileLoginPage()) return <MobileLoginPage state={state} actions={actions} loading={loading} busy={busy} error={error} />;
 
+  const headerActiveTab = labPageOpen
+    ? 'labs'
+    : doctorsPageOpen
+      ? 'doctors'
+      : aboutFocused
+        ? 'about'
+        : 'medicines';
+
   return (
     <div className="storefront min-h-screen flex flex-col bg-white text-[#122038]">
-      <MedicineHeader categories={CATEGORIES} query={query} result={catalogSearch.result} loading={catalogSearch.loading} error={catalogSearch.error}
-        locationLabel={locationLabel} cartCount={count} accountLabel={state.auth.user ? (profile.name || state.auth.user.name || 'Account').split(' ')[0] : 'Login | Signup'}
-        onQuery={updateQuery} onSearchSubmit={showCatalog} onOpenProduct={openProduct} onHome={goHome} onBrowse={browse}
+      <MedicineHeader categories={CATEGORIES} activeTab={headerActiveTab} showSpotlight={!labPageOpen && !doctorsPageOpen} query={query} result={catalogSearch.result} loading={catalogSearch.loading} error={catalogSearch.error}
+        locationLabel={locationLabel} cartCount={count} accountLabel={state.auth.user ? (profile.name || state.auth.user.name || 'Account').split(' ')[0] : 'Login'}
+        onQuery={updateQuery} onSearchSubmit={showCatalog} onSearchKeyword={findMedicines} onOpenProduct={openProduct} onHome={goHome} onBrowse={browse}
         onBrowseBrands={browseBrands} onOffers={() => setPanel('offers')} onOrders={() => setPanel('account')}
         onPrescription={() => setPanel('prescription')} onAccount={() => setPanel('account')} onLocation={openLocationModal}
-        onHelp={() => setPanel('help')} onDoctors={() => openDoctorBooking(null, '')} onCart={() => setPanel('cart')} />
+        onHelp={() => setPanel('help')} onDoctors={() => openDoctorBooking(null, '')}
+        onLabTests={openLabTestsPage}
+        onAbout={() => {
+          if (aboutScrollTimerRef.current !== null) window.clearTimeout(aboutScrollTimerRef.current);
+          setAboutFocused(true);
+          setLabPageOpen(false);
+          setDoctorsPageOpen(false);
+          setCatalogOpen(false);
+          aboutScrollTimerRef.current = window.setTimeout(() => {
+            aboutScrollTimerRef.current = null;
+            document.getElementById('medicine-about-details')?.scrollIntoView({behavior: reduced ? 'instant' : 'smooth', block: 'start'});
+          }, 50);
+        }}
+        onCart={() => setPanel('cart')} />
 
       <main id="top" className="flex-1">
         {((loading && !landing) || error) && (
@@ -311,19 +399,38 @@ function App() {
           </div>
         )}
 
-        {landing && <>
+        {labPageOpen ? (
+          <LabTestsPage onBack={goHome} />
+        ) : doctorsPageOpen ? (
+          <div className="o24-doctors-shell">
+            <Doctors
+              key={`doctors-page-${selectedDoctor || 'all'}-${selectedSlot}`}
+              state={state}
+              actions={actions}
+              busy={busy}
+              initialDoctorId={selectedDoctor}
+              initialTime={selectedSlot}
+              onBack={goHome}
+              onProfile={() => setPanel('account')}
+              onRequireSignIn={() => beginLogin('account')}
+            />
+          </div>
+        ) : landing && <>
           <MedicineDiscovery products={products} categories={CATEGORIES} categoryImages={CATEGORY_IMAGES} brands={brandDirectoryState.brands}
             onBrowse={browse} onSearch={findMedicines} onBrand={discoverBrand} onPrescription={() => setPanel('prescription')}
+            onDoctors={() => openDoctorBooking(null, '')} onLabTests={openLabTestsPage} onHelp={() => setPanel('help')}
             onOffer={handleBannerCoupon} onOrders={() => setPanel('account')} onLocation={openLocationModal} />
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <MedicineProductShelf title="Featured products" products={savingsProducts} cart={cart} busy={busy} onOpen={openProduct} onAdd={add} onBrand={discoverBrand} onBrowse={() => browse('All')} />
+            <MedicineProductShelf title="Featured Products" products={savingsProducts} cart={cart} busy={busy} onOpen={openProduct} onAdd={add} onBrand={discoverBrand} onBrowse={() => browse('All')} />
+            <PromoBannersCarousel onBrowse={browse} onLabTests={openLabTestsPage} />
             <MedicineProductShelf title="Medicines" products={medicineProducts} cart={cart} busy={busy} onOpen={openProduct} onAdd={add} onBrand={discoverBrand} onBrowse={() => browse('Medicines')} />
-            <MedicineProductShelf title="Health & wellness" products={wellnessProducts} cart={cart} busy={busy} onOpen={openProduct} onAdd={add} onBrand={discoverBrand} onBrowse={() => browse('All')} />
+            <MedicineProductShelf title="Health & Wellness" products={wellnessProducts} cart={cart} busy={busy} onOpen={openProduct} onAdd={add} onBrand={discoverBrand} onBrowse={() => browse('All')} />
           </div>
+          <AppDownloadBanner />
         </>}
 
         {/* 6. Popular Medicines & Wellness Grid */}
-        {!landing && <section
+        {!labPageOpen && !doctorsPageOpen && !landing && <section
           id="essentials"
           className="store-catalog scroll-mt-36"
         >
@@ -414,189 +521,120 @@ function App() {
         </section>}
 
         {recentlyViewed.length > 0 && <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <MedicineProductShelf title="Viewed this visit" products={recentlyViewed} cart={cart} busy={busy} onOpen={openProduct} onAdd={add} onBrand={discoverBrand} onClear={() => setRecentlyViewed([])} />
+          <MedicineProductShelf title="Viewed This Visit" products={recentlyViewed} cart={cart} busy={busy} onOpen={openProduct} onAdd={add} onBrand={discoverBrand} onClear={() => setRecentlyViewed([])} />
         </div>}
 
-        <details id="medicine-about-details" className="medicine-about-details">
-        <summary>About Osudh24</summary>
-        {/* About and app news */}
-        <section
-          id="about"
-          className="store-about"
-        >
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="store-about-grid">
+        <section id="medicine-about-details" className="o24-about-section" aria-label="About Osudh24">
+          <div className="o24-about-inner">
+            <div className="o24-about-top">
               <div>
-                <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#122038] mt-1.5 leading-snug">
-                  About Osudh24
+                <h2 className="o24-about-title">
+                  About <em>Osudh24</em>
                 </h2>
-                <p className="mt-3 text-sm sm:text-[15px] text-slate-600 leading-relaxed">
-                  Medicines and wellness for West Bengal.
+                <p className="o24-about-copy">
+                  Osudh24 is a modern pharmacy and wellness platform built for families across West Bengal. Order genuine everyday medicines, upload prescriptions for quick review, consult trusted doctors, and book verified diagnostic lab tests with doorstep home sample collection — all in one simple place.
                 </p>
-                <a
-                  href="mailto:care@osudh24.in"
-                  className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-[#1e40af] hover:underline"
-                >
-                  <span>care@osudh24.in</span>
-                  <ArrowUpRight size={16} />
-                </a>
+                <div className="o24-about-pillars">
+                  <div className="o24-about-pillar">
+                    <strong>Genuine Medicines</strong>
+                    <p>Everyday essentials, diabetes care, vitamins, personal care &amp; health devices.</p>
+                  </div>
+                  <div className="o24-about-pillar">
+                    <strong>1,000+ Lab Tests</strong>
+                    <p>22 diagnostic departments with home sample pickup and clear digital reports.</p>
+                  </div>
+                  <div className="o24-about-pillar">
+                    <strong>Doctor &amp; Rx Care</strong>
+                    <p>Easy prescription upload and quick access to doctor consultations.</p>
+                  </div>
+                </div>
               </div>
 
-              <details className="store-news">
-                <summary>App news</summary>
-                <div className="store-news-content">
-                  <p className="text-sm text-slate-600">Get app updates by email. Launch details are still being planned.</p>
-                  <form
-                    onSubmit={async e => {
-                      e.preventDefault();
-                      const form = e.currentTarget;
-                      const email = String(new FormData(form).get('email') || '');
-                      if (
-                        await perform(
-                          () => actions.subscribe(email),
-                          'Your email has been added to the app news list.',
-                        )
-                      ) {
-                        form.reset();
-                      }
-                    }}
-                    className="store-news-form"
-                  >
-                    <div className="store-news-field">
-                      <label htmlFor="app-news-email">Email address for app news</label>
-                      <input
-                        id="app-news-email"
-                        name="email"
-                        type="email"
-                        required
-                        maxLength={254}
-                        disabled={busy}
-                        aria-label="Email address for app news"
-                      />
-                    </div>
-                    <button type="submit" disabled={busy} className="store-button store-button-primary">
-                      <span>Subscribe</span>
-                    </button>
-                  </form>
-                </div>
-              </details>
-            </div>
-          </div>
-        </section>
-
-        {/* 9. Readable Accordion FAQ */}
-        <section id="faq" className="py-12 sm:py-14">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <h2 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#122038] mt-1 mb-6">
-              Questions
-            </h2>
-
-            <div className="divide-y divide-slate-200 border-y border-slate-200">
-              {FAQS.map(([question, answer]) => (
-                <details key={question} className="group py-4">
-                  <summary className="flex items-center justify-between gap-4 cursor-pointer list-none text-[15px] font-semibold text-[#122038]">
-                    <span>{question}</span>
-                    <Plus
-                      size={18}
-                      className="text-[#1e40af] shrink-0 transition-transform duration-150 group-open:rotate-45"
+              <div className="o24-about-news-card">
+                <h3>Stay Updated with App News</h3>
+                <p>Get Android &amp; iOS app launch updates and offers straight to your inbox.</p>
+                <form
+                  onSubmit={async e => {
+                    e.preventDefault();
+                    const form = e.currentTarget;
+                    const email = String(new FormData(form).get('email') || '');
+                    if (
+                      await perform(
+                        () => actions.subscribe(email),
+                        'Your email has been added to the app news list.',
+                      )
+                    ) {
+                      form.reset();
+                    }
+                  }}
+                  className="o24-about-news-form"
+                >
+                  <label htmlFor="app-news-email">Email address for app news</label>
+                  <div className="o24-about-news-row">
+                    <input
+                      id="app-news-email"
+                      name="email"
+                      type="email"
+                      required
+                      maxLength={254}
+                      disabled={busy}
+                      placeholder="you@example.com"
+                      aria-label="Email address for app news"
                     />
-                  </summary>
-                  <p className="mt-3 text-sm text-slate-600 leading-relaxed max-w-3xl">{answer}</p>
-                </details>
-              ))}
+                    <button type="submit" disabled={busy}>
+                      Subscribe
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+
+            <div id="faq" className="o24-about-faqs">
+              <h3>Frequently Asked Questions</h3>
+              <div className="divide-y divide-slate-200 border-y border-slate-200">
+                {FAQS.map(([question, answer]) => (
+                  <details key={question} className="group py-4">
+                    <summary className="flex items-center justify-between gap-4 cursor-pointer list-none text-[14.5px] font-semibold text-[#122038]">
+                      <span>{question}</span>
+                      <Plus
+                        size={18}
+                        className="text-[#3b6fd8] shrink-0 transition-transform duration-150 group-open:rotate-45"
+                      />
+                    </summary>
+                    <p className="mt-2.5 text-sm text-slate-600 leading-relaxed max-w-3xl">{answer}</p>
+                  </details>
+                ))}
+              </div>
             </div>
           </div>
         </section>
-        </details>
       </main>
 
       {/* Footer */}
-      <footer className="store-footer">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pb-6 border-b border-white/15">
-            <div>
-              <div className="inline-flex rounded-lg bg-white px-3 py-1.5">
-                <img
-                  src="/osudh24-logo.png"
-                  alt="Osudh24"
-                  className="h-9 w-auto object-contain"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2.5 text-sm">
-              <h4 className="text-sm font-semibold text-white mb-3">Explore</h4>
-              <div>
-                <button
-                  type="button"
-                  onClick={() => browse('All')}
-                  className="hover:text-white transition"
-                >
-                  Medicines
-                </button>
-              </div>
-              <div>
-                <button
-                  type="button"
-                  onClick={() => openDoctorBooking(null, '')}
-                  className="hover:text-white transition"
-                >
-                  Demo appointments
-                </button>
-              </div>
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setPanel('prescription')}
-                  className="hover:text-white transition"
-                >
-                  Upload prescription
-                </button>
-              </div>
-              <div>
-                <a href="#about" onClick={() => {const details = document.getElementById('medicine-about-details'); if (details instanceof HTMLDetailsElement) details.open = true;}} className="hover:text-white transition">
-                  About
-                </a>
-              </div>
-            </div>
-
-            <div className="space-y-2.5 text-sm">
-              <h4 className="text-sm font-semibold text-white mb-3">Help</h4>
-              <div>
-                <a
-                  href="mailto:care@osudh24.in"
-                  className="inline-flex items-center gap-1 hover:text-white transition"
-                >
-                  care@osudh24.in <ArrowUpRight size={14} />
-                </a>
-              </div>
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setPanel('help')}
-                  className="hover:text-white transition"
-                >
-                  Help &amp; support
-                </button>
-              </div>
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setPanel('privacy')}
-                  className="hover:text-white transition"
-                >
-                  Privacy &amp; terms
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="store-footer-bottom pt-6 flex flex-wrap items-center justify-between gap-3">
-            <span>© {new Date().getFullYear()} Osudh24</span>
-            <span>Demo only. No payments or deliveries.</span>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter
+        onHome={goHome}
+        onBrowse={browse}
+        onDoctors={() => openDoctorBooking(null, '')}
+        onLabTests={openLabTestsPage}
+        onAbout={() => {
+          setLabPageOpen(false);
+          setDoctorsPageOpen(false);
+          setCatalogOpen(false);
+          requestAnimationFrame(() => {
+            const details = document.getElementById('medicine-about-details');
+            if (details instanceof HTMLDetailsElement) details.open = true;
+            document.getElementById('medicine-about-details')?.scrollIntoView({behavior: reduced ? 'instant' : 'smooth', block: 'start'});
+          });
+        }}
+        onPrescription={() => setPanel('prescription')}
+        onAccount={() => setPanel('account')}
+        onCart={() => setPanel('cart')}
+        onOffers={handleBannerCoupon}
+        onHelp={() => setPanel('help')}
+        onPrivacy={() => setPanel('privacy')}
+        onLocation={openLocationModal}
+        onBrands={() => browse('All')}
+      />
 
       {(count > 0 || !orderBarDismissed) && !panel && !selectedProduct && <div className="medicine-orderbar" aria-label={count > 0 ? 'Cart summary' : 'Order medicines'}>
         <div className="medicine-orderbar-title"><Upload size={28} /><b>Order medicines</b><span>{count > 0 ? `${count} ${count === 1 ? 'item' : 'items'}${cartPricingKnown ? ` · ${money(cartSubtotal)}` : ''}` : 'Upload a prescription or browse your catalog'}</span></div>
@@ -621,7 +659,13 @@ function App() {
               aria-modal="true"
               aria-label={panel}
               className={`modal ${
-                panel === 'cart' ? 'cart-panel' : panel === 'doctors' ? 'doctors-modal' : ''
+                panel === 'cart'
+                  ? 'cart-panel'
+                  : panel === 'doctors'
+                    ? 'doctors-modal'
+                    : isSplitAuthModal
+                      ? 'o24-auth-modal'
+                      : ''
               }`}
               initial={
                 reduced
@@ -684,18 +728,115 @@ function App() {
                   onContinue={() => setPanel('account')}
                 />
               ) : panel === 'auth' || requiresSignIn || panel === 'link-auth' ? (
-                <AuthPanel
-                  key={`login-${panel}`}
-                  state={state}
-                  actions={actions}
-                  busy={busy}
-                  onSuccess={() =>
-                    setPanel(
-                      panel === 'auth' ? authReturn : panel === 'link-auth' ? 'account' : panel,
-                    )
-                  }
-                  onContinue={() => setPanel(null)}
-                />
+                isSplitAuthModal ? (
+                  <>
+                    <div className="o24-auth-banner" aria-label="18% to 60% Off on All Medicines">
+                      <img
+                        src="/campaign-banners/banner_family.jpg"
+                        alt="Smiling Indian family with Osudh24"
+                        className="o24-auth-banner-img"
+                      />
+                      <span className="o24-auth-banner-scrim" aria-hidden="true" />
+                      <div className="o24-auth-brand">
+                        <img src="/osudh24-logo.png" alt="Osudh24" width="108" height="36" />
+                      </div>
+                      <div className="o24-auth-offer">
+                        <h3>
+                          18% to 60% Off
+                          <em>on All Medicines</em>
+                        </h3>
+                        <p>
+                          Order genuine medicines, upload prescriptions easily, and book doorstep lab tests across West Bengal.
+                        </p>
+                        <div className="o24-auth-perks">
+                          <span>2–4 hr delivery</span>
+                          <span>Easy Rx upload</span>
+                          <span>1,000+ lab tests</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="o24-auth-body">
+                      <div className="o24-auth-tabs" role="tablist" aria-label="Login or Sign up">
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={authTab === 'login'}
+                          className={authTab === 'login' ? 'is-active' : ''}
+                          onClick={() => setAuthTab('login')}
+                        >
+                          Login
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={authTab === 'signup'}
+                          className={authTab === 'signup' ? 'is-active' : ''}
+                          onClick={() => setAuthTab('signup')}
+                        >
+                          Sign Up
+                        </button>
+                      </div>
+
+                      <AuthPanel
+                        key={`login-${panel}-${authTab}`}
+                        intent={authTab}
+                        state={state}
+                        actions={actions}
+                        busy={busy}
+                        onSuccess={() =>
+                          setPanel(panel === 'auth' ? authReturn : panel)
+                        }
+                        onContinue={() => setPanel(null)}
+                      />
+
+                      <p className="o24-auth-footnote">
+                        By continuing, you agree to Osudh24&apos;s Privacy &amp; Terms.
+                      </p>
+                    </div>
+                  </>
+                ) : (
+                  <AuthPanel
+                    key={`login-${panel}`}
+                    state={state}
+                    actions={actions}
+                    busy={busy}
+                    onSuccess={() =>
+                      setPanel(
+                        panel === 'auth' ? authReturn : panel === 'link-auth' ? 'account' : panel,
+                      )
+                    }
+                    onContinue={() => setPanel(null)}
+                  />
+                )
+              ) : panel === 'labs' ? (
+                <div className="space-y-4">
+                  <h2 className="text-xl font-bold text-[#0f2952]">Lab Tests &amp; Home Sample Pickup</h2>
+                  <p className="text-sm text-slate-600">Same-day reports from verified diagnostic labs with doorstep sample collection.</p>
+                  <div className="space-y-3">
+                    {[
+                      {name: 'Complete Blood Count (CBC)', price: '₹450', tag: 'Same Day · EDTA'},
+                      {name: 'HbA1c (3-Month Blood Sugar)', price: '₹600', tag: 'Same Day · EDTA'},
+                      {name: 'Thyroid Profile (T3, T4 & TSH)', price: '₹600', tag: 'Same Day · CLOT'},
+                      {name: 'Lipid Profile (Heart Health)', price: '₹750', tag: 'Same Day · CLOT'},
+                    ].map(test => (
+                      <div key={test.name} className="flex items-center justify-between gap-3 rounded-2xl border border-[#e6ebf2] bg-[#f8fafd] p-4">
+                        <div>
+                          <div className="text-sm font-bold text-[#0f2952]">{test.name}</div>
+                          <div className="text-xs font-medium text-slate-500 mt-0.5">{test.tag}</div>
+                        </div>
+                        <a
+                          href={`https://wa.me/919242427072?text=${encodeURIComponent(`Hello Osudh24, I want to book ${test.name} (${test.price}).`)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="shrink-0 rounded-full bg-[#3b6fd8] px-4 py-2 text-xs font-bold text-white hover:bg-[#2b5bc4]"
+                        >
+                          Book · {test.price}
+                        </a>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               ) : panel === 'location' ? (
                 <LocationPicker
                   key={`${state.auth.user?.id || 'guest'}:${locationGeneration}`}

@@ -1,0 +1,364 @@
+/* Full-Width Cool-Tone Osudh24 Mobile App Download Banner */
+.o24-app-band {
+  position: relative;
+  width: 100%;
+  margin: 44px 0 0;
+  overflow: hidden;
+  background: linear-gradient(135deg, #f2f6ff 0%, #e6eefc 52%, #edf3fe 100%);
+  border-top: 1px solid #d5e2fa;
+  border-bottom: 1px solid #d5e2fa;
+  font-family: 'Poppins', sans-serif;
+}
+
+/* Subtle repeating clinical icon watermark background */
+.o24-app-pattern {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.5;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180' fill='none' stroke='%239bb5e8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg opacity='0.55'%3E%3Crect x='22' y='26' width='26' height='12' rx='6' transform='rotate(-32 35 32)'/%3E%3Cline x1='31' y1='26' x2='39' y2='38' transform='rotate(-32 35 32)'/%3E%3Cpath d='M110 22h10v10h10v10h-10v10h-10V42h-10V32h10z'/%3E%3Cpath d='M148 92c0-10-8-14-14-6-6-8-14-4-14 6 0 10 14 18 14 18s14-8 14-18z'/%3E%3Cpolyline points='16,120 26,120 31,108 38,131 44,116 49,120 59,120'/%3E%3Cpath d='M86 108h14v24a7 7 0 0 1-14 0z'/%3E%3Cline x1='86' y1='115' x2='100' y2='115'/%3E%3Ccircle cx='146' cy='150' r='9'/%3E%3Cpath d='M146 146v8M142 150h8'/%3E%3Cpath d='M78 156c0-6 6-12 6-12s6 6 6 12a6 6 0 0 1-12 0z'/%3E%3Ccircle cx='28' cy='158' r='5'/%3E%3Cpath d='M150 38l8-8M155 43l8-8'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 180px 180px;
+}
+
+.o24-app-inner {
+  position: relative;
+  z-index: 1;
+  max-width: 1280px;
+  min-height: 416px;
+  margin: 0 auto;
+  padding: 0 32px;
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr) 280px;
+  align-items: center;
+  gap: 28px;
+}
+
+/* Center Copy */
+.o24-app-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 46px 12px;
+}
+
+.o24-app-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #c7d8f9;
+  color: #1e40af;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 18px;
+}
+
+.o24-app-title {
+  margin: 0;
+  font-family: 'Poppins', sans-serif;
+  font-size: clamp(30px, 3.2vw, 44px);
+  line-height: 1.14;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #0f2952;
+}
+
+.o24-app-title span {
+  display: block;
+}
+
+.o24-app-title em {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-style: italic;
+  font-weight: 600;
+  font-size: 1.09em;
+  color: #3b6fd8;
+}
+
+.o24-app-sub {
+  margin: 14px 0 26px;
+  max-width: 460px;
+  font-size: 15px;
+  line-height: 1.55;
+  font-weight: 500;
+  color: #425470;
+}
+
+/* Store Download Badges (flat, zero shadow) */
+.o24-store-badges {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.o24-store-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 174px;
+  height: 54px;
+  padding: 0 18px;
+  border-radius: 12px;
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  color: #ffffff;
+  text-decoration: none;
+  box-shadow: none;
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+
+.o24-store-btn:hover {
+  background: #1e293b;
+  transform: translateY(-1px);
+}
+
+.o24-store-btn span {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.12;
+  text-align: left;
+}
+
+.o24-store-btn small {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.o24-store-btn strong {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: #ffffff;
+}
+
+.o24-app-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.o24-app-meta i {
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: #93b4f5;
+}
+
+/* Realistic Phone Mockups */
+.o24-phone-slot {
+  position: relative;
+  height: 100%;
+  min-height: 416px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.o24-phone {
+  position: relative;
+  width: 256px;
+  background: #182230;
+  border: 2px solid #334155;
+  padding: 9px;
+  box-shadow: 0 24px 54px rgba(15, 41, 82, 0.22);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.o24-phone.is-peeking-bottom {
+  align-self: flex-end;
+  height: 368px;
+  margin-bottom: -18px;
+  border-radius: 38px 38px 0 0;
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.o24-phone.is-hanging-top {
+  align-self: flex-start;
+  height: 372px;
+  margin-top: -22px;
+  border-radius: 0 0 38px 38px;
+  border-top: 0;
+  padding-top: 0;
+}
+
+.o24-phone-notch {
+  position: absolute;
+  top: 15px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 68px;
+  height: 18px;
+  border-radius: 999px;
+  background: #0f172a;
+  z-index: 3;
+}
+
+.o24-phone-status {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 18px 6px;
+  background: #ffffff;
+  border-radius: 28px 28px 0 0;
+  color: #0f172a;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.o24-status-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.o24-sig {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1.5px;
+  height: 8px;
+}
+
+.o24-sig i {
+  display: block;
+  width: 2px;
+  border-radius: 1px;
+  background: #0f172a;
+}
+.o24-sig i:nth-child(1) { height: 3px; }
+.o24-sig i:nth-child(2) { height: 4.5px; }
+.o24-sig i:nth-child(3) { height: 6.5px; }
+.o24-sig i:nth-child(4) { height: 8px; }
+
+.o24-batt {
+  position: relative;
+  width: 17px;
+  height: 9px;
+  border-radius: 2.5px;
+  border: 1px solid #0f172a;
+  padding: 1px;
+}
+
+.o24-batt::before {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 1px;
+  background: #16a34a;
+}
+
+.o24-batt::after {
+  content: '';
+  position: absolute;
+  right: -3px;
+  top: 2px;
+  width: 2px;
+  height: 3.5px;
+  border-radius: 0 1px 1px 0;
+  background: #0f172a;
+}
+
+.o24-phone-screen {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.o24-phone.is-peeking-bottom .o24-phone-screen {
+  border-radius: 0;
+}
+
+.o24-phone.is-hanging-top .o24-phone-screen {
+  border-radius: 0 0 28px 28px;
+}
+
+.o24-phone-screen img {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+/* Anchor the right phone to bottom so product cards, View Cart bar & bottom nav bar are crisp */
+.o24-phone.is-hanging-top .o24-phone-screen img {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: auto;
+}
+
+.o24-phone-homebar {
+  position: absolute;
+  bottom: 15px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 84px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.35);
+  z-index: 3;
+}
+
+/* Tablet */
+@media (max-width: 1060px) {
+  .o24-app-inner {
+    grid-template-columns: 224px minmax(0, 1fr) 224px;
+    padding: 0 20px;
+    gap: 16px;
+    min-height: 376px;
+  }
+  .o24-phone-slot {
+    min-height: 376px;
+  }
+  .o24-phone {
+    width: 214px;
+  }
+  .o24-phone.is-peeking-bottom {
+    height: 332px;
+  }
+  .o24-phone.is-hanging-top {
+    height: 334px;
+  }
+}
+
+/* Mobile */
+@media (max-width: 780px) {
+  .o24-app-inner {
+    grid-template-columns: 1fr;
+    padding: 36px 18px 0;
+    gap: 24px;
+    min-height: 0;
+  }
+  .o24-app-center {
+    padding: 0;
+    order: 1;
+  }
+  .o24-phone-slot {
+    display: none;
+  }
+}

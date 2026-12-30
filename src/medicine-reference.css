@@ -1,32 +1,35 @@
 @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
 
-.storefront{font-family:'Poppins',Avenir,'Century Gothic',Arial,sans-serif;color:#212121}
-.storefront main :is(h1,h2,h3,h4){font-family:inherit}
-.storefront .max-w-7xl{width:90%;max-width:none;padding-left:0;padding-right:0}
+.storefront{font-family:'Poppins',Avenir,'Century Gothic',Arial,sans-serif;color:#0f2952}
+.storefront main :is(h1,h2,h3,h4){font-family:'Poppins',sans-serif}
+.storefront .max-w-7xl{max-width:1280px;width:100%;padding-left:24px;padding-right:24px}
 .storefront .medicine-product-shelf{padding:24px 0 16px;border:0;margin-bottom:16px;position:relative}
-.medicine-shelf-heading{min-height:48px;position:relative;margin-bottom:16px;padding-bottom:12px}
-.medicine-shelf-heading h2{font-size:20px;line-height:1.5;color:#212121;font-weight:600;letter-spacing:0}
-.medicine-shelf-heading:after{content:'';position:absolute;left:0;bottom:0;width:230px;height:1px;background:linear-gradient(90deg,#f3ad87,transparent)}
-.medicine-shelf-heading .medicine-text-action{display:inline-flex;align-items:center;gap:3px;min-height:30px;padding:4px 8px;border:1px solid #f6b890;border-radius:4px;font-size:12px;color:var(--orange-hover);font-weight:500}
-.medicine-shelf-heading .medicine-rail-control{position:absolute;top:54%;left:-24px;width:44px;height:44px;z-index:4;border:0;background:#fff;box-shadow:0 1px 5px #0000001a}
-.medicine-shelf-heading .medicine-rail-control[aria-label^='Next']{left:auto;right:-24px}
-.medicine-product-track{grid-auto-columns:180px;gap:16px;padding:0 0 8px;scrollbar-width:none}
+.medicine-shelf-heading{min-height:42px;position:relative;margin-bottom:14px;padding-bottom:4px}
+.medicine-shelf-heading h2{font-size:clamp(23px,2.2vw,27px);line-height:1.25;color:#0f2952;font-weight:700;letter-spacing:-0.025em}
+.medicine-shelf-heading .medicine-text-action{display:inline-flex;align-items:center;gap:4px;min-height:34px;padding:4px 12px;border:1px solid #d3e2f7;border-radius:999px;font-size:12px;color:#1e40af;font-weight:700;background:#f4f8ff}
+.medicine-shelf-heading .medicine-text-action:hover{background:#eaf1fb;border-color:#1e40af}
+.medicine-shelf-heading .medicine-rail-control{position:absolute;top:54%;left:-20px;width:42px;height:42px;z-index:4;border:1px solid #d8e1ec;border-radius:999px;background:#fff;color:#0f2952;box-shadow:none}
+.medicine-shelf-heading .medicine-rail-control[aria-label^='Next']{left:auto;right:-20px}
+.medicine-product-track{grid-auto-columns:196px;gap:16px;padding:4px 0 10px;scrollbar-width:none}
 .medicine-product-track::-webkit-scrollbar{display:none}
-.medicine-product-track .store-product{min-height:314px;padding:12px;border:1px solid #f2f2f2;border-radius:6px;box-shadow:none}
-.medicine-product-track .store-product-photo{height:140px;aspect-ratio:auto;background:#fff;border-radius:0}
+.medicine-product-track .store-product{min-height:316px;padding:12px;border:1px solid #edf1f6;border-radius:16px;box-shadow:0 4px 14px rgba(15,41,82,.04);transition:transform 150ms,border-color 150ms,box-shadow 150ms}
+.medicine-product-track .store-product:hover{transform:translateY(-2px);border-color:#d3e2f7;box-shadow:0 10px 24px rgba(15,41,82,.09)}
+.medicine-product-track .store-product-photo{height:140px;aspect-ratio:auto;background:#fff;border-radius:12px}
 .medicine-product-track .store-product-brand{display:none}
-.medicine-product-track .store-product h3{margin-top:8px;font-size:12px;font-weight:600;line-height:18px}
+.medicine-product-track .store-product h3{margin-top:10px;font-size:13px;font-weight:700;line-height:18px;color:#0f2952}
 .medicine-product-track .store-product-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;width:100%}
-.medicine-product-track .store-product>div>p{font-size:11px;line-height:18px;color:#777}
-.medicine-product-track .store-product .product-stock-pending{margin-top:6px;font-size:10px;line-height:16px;color:#777}
-.medicine-product-track .store-product-footer{border:0;margin-top:12px;padding-top:0;gap:6px;align-items:flex-end}
-.medicine-product-track .store-product-price{font-size:16px;line-height:24px;color:#212121}
-.medicine-product-track .medicine-card-price del{font-size:10px;color:#888}
-.medicine-card-discount{font-size:10px;color:#208267;padding:2px 4px;border-radius:3px;background:#eff8f3;white-space:nowrap}
-.medicine-product-track .store-add{min-height:32px;padding:3px 5px;border:0;background:#fff;color:var(--orange-hover);font-size:12px;font-weight:600;border-radius:3px}
-.medicine-product-track .store-add:disabled{font-size:10px;color:#888;background:#f8f8f8}
-.medicine-product-track .quantity{height:32px;min-height:32px}
-.medicine-product-track .quantity button{min-height:32px;min-width:28px}
+.medicine-product-track .store-product>div>p{font-size:11.5px;line-height:17px;color:#64748b}
+.medicine-product-track .store-product .product-stock-pending{margin-top:6px;font-size:10px;line-height:16px;color:#64748b}
+.medicine-product-track .store-product-footer{border:0;margin-top:12px;padding-top:0;gap:6px;align-items:center}
+.medicine-product-track .store-product-price{font-size:16.5px;line-height:22px;font-weight:800;color:#0f2952}
+.medicine-product-track .medicine-card-price del{font-size:10.5px;color:#94a3b8}
+.medicine-card-discount{font-size:10px;font-weight:700;color:#0f8d45;padding:2px 6px;border-radius:6px;background:#edf8f0;white-space:nowrap}
+.medicine-product-track .store-add{min-height:34px;padding:4px 14px;border:0;background:#3b6fd8;color:#fff;font-size:12px;font-weight:700;border-radius:10px;box-shadow:none}
+.medicine-product-track .store-add:hover:not(:disabled){background:#2b5bc4}
+.medicine-product-track .store-add:disabled{font-size:10px;color:#64748b;background:#f1f5f9;box-shadow:none}
+.medicine-product-track .quantity{height:34px;min-height:34px;border-radius:10px;border-color:#3b6fd8;background:#f1f5fe}
+.medicine-product-track .quantity button{min-height:32px;min-width:28px;color:#2b5bc4}
+.medicine-product-track .quantity b{color:#0f2952}
 .storefront .store-catalog{background:#f7f7f7;border-top:1px solid #eee;padding:24px 0 32px}
 .storefront .store-footer{background:#fff;color:#666;border-top:1px solid #eee}
 .storefront .store-footer h4{font-size:15px;color:#212121;font-weight:500}
@@ -38,10 +41,10 @@
 .medicine-orderbar-title>svg{flex-shrink:0;color:var(--blue)}
 .medicine-orderbar-title b{font-size:14px;font-weight:600;white-space:nowrap}
 .medicine-orderbar-title span{font-size:12px;color:#555}
-.medicine-orderbar-primary,.medicine-orderbar-secondary{min-height:42px;padding:8px 20px;font-size:13px;border-radius:4px;font-weight:500;white-space:nowrap}
-.medicine-orderbar-primary{background:var(--orange);color:#122038;border:1px solid var(--orange)}
+.medicine-orderbar-primary,.medicine-orderbar-secondary{min-height:42px;padding:8px 22px;font-size:13px;border-radius:999px;font-weight:700;white-space:nowrap}
+.medicine-orderbar-primary{background:#3b6fd8;color:#fff;border:1px solid #3b6fd8;box-shadow:none}
 .medicine-orderbar-primary:hover{background:var(--orange-hover)}
-.medicine-orderbar-secondary{border:1px solid #bbb;color:#555;background:#fff}
+.medicine-orderbar-secondary{border:1px solid #d3e2f7;color:#1e40af;background:#f4f8ff}
 .medicine-orderbar-close{display:grid;place-items:center;min-width:40px;min-height:40px;margin-left:16px;color:#333}
 .storefront:has(.medicine-orderbar) .store-footer{padding-bottom:80px}
 .medicine-about-details{width:90%;margin:16px auto 24px;border-top:1px solid #eee}

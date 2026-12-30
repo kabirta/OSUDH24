@@ -1,69 +1,486 @@
-.medicine-header{position:relative;z-index:40;width:100%;background:var(--card);color:var(--ink);font-family:'Poppins','DM Sans',sans-serif}
-.medicine-header .medicine-header-top{display:flex;align-items:center;gap:16px;height:64px;padding:0 20px;border-bottom:1px solid var(--border)}
-.medicine-header .medicine-header-logo{display:flex;align-items:center;justify-content:flex-start;flex:0 0 112px;width:112px;height:64px}
-.medicine-header .medicine-header-logo img{display:block;width:112px;max-width:100%;height:44px;object-fit:contain;object-position:left center}
-.medicine-header .medicine-header-services{display:flex;align-items:stretch;justify-content:space-between;gap:14px;flex:1;min-width:0;height:64px;overflow-x:auto;scrollbar-width:none}
-.medicine-header .medicine-header-services::-webkit-scrollbar,.medicine-header .medicine-header-category-strip::-webkit-scrollbar{display:none}
-.medicine-header .medicine-header-services>button{flex-shrink:0;min-height:64px;padding:0 2px;border:0;border-bottom:3px solid transparent;background:transparent;color:var(--ink);font:600 14px/1.3 'Poppins','DM Sans',sans-serif;white-space:nowrap;transition:color 150ms ease,border-color 150ms ease}
-.medicine-header .medicine-header-services>button:hover{color:var(--blue)}
-.medicine-header .medicine-header-services>button.is-active{color:var(--orange-dark);border-bottom-color:var(--orange)}
-.medicine-header .medicine-header-actions{display:flex;align-items:center;gap:12px;flex-shrink:0}
-.medicine-header .medicine-header-actions>button{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:4px;border:0;background:transparent;color:var(--ink);font-size:12px;font-weight:400;white-space:nowrap}
-.medicine-header .medicine-header-actions>button:hover{color:var(--blue)}
-.medicine-header .medicine-header-account>span{max-width:108px;overflow:hidden;text-overflow:ellipsis}
-@media(min-width:1200px){.medicine-header .medicine-header-account{min-width:115px}}
-.medicine-header .medicine-header-mobile-icon,.medicine-header .medicine-header-location-mobile{display:none}
-.medicine-header .medicine-header-cart{position:relative;gap:2px;min-width:40px}
-.medicine-header .medicine-header-cart>span{display:grid;place-items:center;min-width:18px;height:18px;padding:0 3px;border-radius:4px;background:var(--orange);color:var(--ink);font-size:10px;font-weight:600}
-.medicine-header .medicine-header-search-row{display:grid;grid-template-columns:240px minmax(320px,600px) minmax(0,1fr);align-items:center;gap:12px;height:58px;padding:0 38px;border-bottom:1px solid var(--border)}
-.medicine-header .medicine-header-location{align-items:center;gap:8px;min-width:0;min-height:48px;padding:0 14px;border:0;border-radius:4px;background:var(--surface);color:var(--ink);font-size:13px;font-weight:500;text-align:left}
-.medicine-header .medicine-header-location-desktop{display:flex}
-.medicine-header .medicine-header-location>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.medicine-header .medicine-header-location>svg{flex-shrink:0}
-.medicine-header .medicine-header-location:hover{background:var(--blue-soft)}
-.medicine-header .medicine-header-search-mobile{display:none}
-.medicine-header .medicine-search-field{height:48px;min-height:48px;border:0;border-radius:4px;background:var(--surface)}
-.medicine-header .medicine-search input{height:48px;font-family:inherit}
-.medicine-header .medicine-search-clear{height:48px;border-radius:4px}
-.medicine-header .medicine-search label{font-family:inherit}
-.medicine-header .medicine-header-quick-order{display:flex;align-items:center;justify-content:flex-end;gap:20px;min-width:0}
-.medicine-header .medicine-header-welcome{min-height:48px;padding:4px 0;border:0;background:transparent;color:var(--ink);font-size:12px;font-weight:400;white-space:nowrap}
-.medicine-header .medicine-header-welcome:hover{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
-.medicine-header .medicine-header-order-button{min-height:48px;padding:10px 20px;border:0;border-radius:4px;background:var(--orange);color:var(--ink);font-size:13px;font-weight:600;white-space:nowrap;transition:background-color 150ms ease}
-.medicine-header .medicine-header-order-button:hover{background:var(--orange-hover)}
-.medicine-header .medicine-header-categories{position:relative;height:35px;width:90%;margin:0 auto;background:var(--card)}
-.medicine-header .medicine-header-category-strip{display:flex;align-items:stretch;justify-content:space-between;gap:8px;height:35px;min-width:0;overflow-x:auto;scrollbar-width:none}
-.medicine-header .medicine-header-category{display:inline-flex;align-items:center;justify-content:center;gap:4px;flex-shrink:0;min-height:35px;padding:0 4px;border:0;background:transparent;color:var(--ink);font-size:12px;font-weight:400;white-space:nowrap}
-.medicine-header .medicine-header-category:hover,.medicine-header .medicine-header-category[aria-expanded=true]{color:var(--blue)}
-.medicine-header .medicine-header-category-menu{position:absolute;top:100%;z-index:50;width:260px;max-width:100%;padding:8px;border:1px solid var(--border);border-radius:4px;background:var(--card);box-shadow:0 8px 24px rgba(18,32,56,.12)}
-.medicine-header .medicine-header-category-menu>button{display:block;width:100%;min-height:48px;padding:12px;border:0;border-radius:4px;background:transparent;color:var(--ink);text-align:left;font-size:13px;font-weight:400;line-height:1.5;overflow-wrap:anywhere}
-.medicine-header .medicine-header-category-menu>button:hover,.medicine-header .medicine-header-category-menu>button:focus-visible{background:var(--blue-soft);color:var(--blue)}
-.medicine-header button:focus-visible,.medicine-header a:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
-@media(max-width:1199px) and (min-width:768px){
-  .medicine-header .medicine-header-top{gap:12px}.medicine-header .medicine-header-services{justify-content:flex-start;gap:16px}
-  .medicine-header .medicine-header-actions{gap:8px}.medicine-header .medicine-header-actions>button{font-size:11px}
-  .medicine-header .medicine-header-search-row{grid-template-columns:190px minmax(220px,1fr) auto;padding-inline:24px}
-  .medicine-header .medicine-header-quick-order{gap:12px}.medicine-header .medicine-header-welcome{display:none}
-  .medicine-header .medicine-header-categories{width:calc(100% - 48px)}.medicine-header .medicine-header-category-strip{overflow-x:auto;justify-content:flex-start;gap:16px}
+/* Clean, Minimalist, Airy Two-Zone Osudh24 Header */
+.mh {
+  position: sticky;
+  top: 0;
+  z-index: 45;
+  width: 100%;
+  background: #ffffff;
+  color: #0f2952;
+  font-family: 'Poppins', 'DM Sans', sans-serif;
 }
-@media(max-width:767px){
-  .medicine-header .medicine-header-top{flex-wrap:wrap;gap:0 8px;height:auto;min-height:60px;padding:0 12px}
-  .medicine-header .medicine-header-logo{order:1;flex-basis:90px;width:90px;height:60px}.medicine-header .medicine-header-logo img{width:90px;height:36px}
-  .medicine-header .medicine-header-location-mobile{display:flex;order:2;flex:1;min-width:0;height:44px;min-height:44px;max-width:120px;padding:4px;gap:4px;font-size:11px}
-  .medicine-header .medicine-header-location-mobile>svg{width:14px}
-  .medicine-header .medicine-header-actions{order:3;gap:0;margin-left:auto}
-  .medicine-header .medicine-header-actions>button{width:40px;height:48px;padding:4px}
-  .medicine-header .medicine-header-account>span,.medicine-header .medicine-header-help>span,.medicine-header .medicine-header-actions>.medicine-header-offers{display:none}
-  .medicine-header .medicine-header-mobile-icon{display:block}
-  .medicine-header .medicine-header-cart{gap:0}.medicine-header .medicine-header-cart>svg{width:21px}.medicine-header .medicine-header-cart>span{min-width:15px;height:16px;font-size:9px}
-  .medicine-header .medicine-header-services{order:4;flex:0 0 100%;justify-content:flex-start;gap:20px;height:44px}
-  .medicine-header .medicine-header-services>button{min-height:44px;font-size:12px;padding-inline:0}
-  .medicine-header .medicine-header-search-row{display:flex;flex-direction:column;align-items:stretch;gap:8px;height:auto;padding:8px 12px}
-  .medicine-header .medicine-header-location-desktop,.medicine-header .medicine-header-search-desktop{display:none}
-  .medicine-header .medicine-header-search-mobile{display:block;width:100%}
-  .medicine-header .medicine-header-quick-order{justify-content:space-between;gap:12px;width:100%}
-  .medicine-header .medicine-header-welcome{font-size:11px}.medicine-header .medicine-header-order-button{padding-inline:16px;font-size:12px}
-  .medicine-header .medicine-header-categories{width:calc(100% - 24px);height:40px}
-  .medicine-header .medicine-header-category-strip{height:40px;overflow-x:auto;justify-content:flex-start;gap:20px}
-  .medicine-header .medicine-header-category{min-height:40px;font-size:12px;padding:0}
+
+/* Row 1: Calm Top Navigation Bar */
+.mh-bar {
+  background: #ffffff;
+  border-bottom: 1px solid #eef2f8;
+}
+
+.mh-bar-inner {
+  max-width: 1280px;
+  height: 70px;
+  margin: 0 auto;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.mh-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+.mh-logo {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.mh-logo img {
+  display: block;
+  width: auto;
+  height: 40px;
+  object-fit: contain;
+}
+
+.mh-divider {
+  width: 1px;
+  height: 22px;
+  background: #e2e8f0;
+}
+
+.mh-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #475569;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.mh-pin svg:first-child {
+  color: #3b6fd8;
+}
+
+.mh-pin:hover {
+  background: #f1f5fe;
+  color: #0f2952;
+}
+
+/* Creative Segmented Pill Navigation */
+.mh-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #f4f7fc;
+  border: 1px solid #e6edf8;
+}
+
+.mh-nav > button {
+  height: 36px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #475569;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.mh-nav > button:hover {
+  color: #0f2952;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.mh-nav > button.is-active {
+  background: #ffffff;
+  color: #3b6fd8;
+  border: 1px solid #d5e2fa;
+}
+
+/* Minimal Right Actions */
+.mh-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.mh-account {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #334155;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.mh-account:hover {
+  background: #f1f5fe;
+  color: #0f2952;
+}
+
+.mh-account span {
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mh-cart {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 12px 0 14px;
+  border: 1px solid #d5e2fa;
+  border-radius: 999px;
+  background: #f4f7fc;
+  color: #0f2952;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.mh-cart:hover {
+  background: #edf3fe;
+  border-color: #93b4f5;
+}
+
+.mh-cart-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f2952;
+}
+
+.mh-cart-count {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #3b6fd8;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Row 2: Centered Spotlight Search + Subtle Health Texture + Options Underneath */
+.mh-spotlight {
+  position: relative;
+  overflow: visible;
+  z-index: 45;
+  background: linear-gradient(180deg, #f8fbff 0%, #eef4fe 100%);
+  border-bottom: 1px solid #e2eaf6;
+}
+
+.mh-spotlight::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.38;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='168' height='168' viewBox='0 0 168 168' fill='none' stroke='%239cb7e8' stroke-width='1.55' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg opacity='0.58'%3E%3Crect x='18' y='24' width='22' height='10' rx='5' transform='rotate(-30 29 29)'/%3E%3Cline x1='26' y1='24' x2='32' y2='34' transform='rotate(-30 29 29)'/%3E%3Cpath d='M98 18h8v8h8v8h-8v8h-8v-8h-8v-8h8z'/%3E%3Cpath d='M140 84c0-9-7-12-12-5-5-7-12-4-12 5 0 9 12 16 12 16s12-7 12-16z'/%3E%3Cpolyline points='12,110 21,110 26,99 32,120 37,106 42,110 51,110'/%3E%3Cpath d='M78 100h12v20a6 6 0 0 1-12 0z'/%3E%3Cline x1='78' y1='107' x2='90' y2='107'/%3E%3Ccircle cx='138' cy='140' r='8'/%3E%3Cpath d='M138 136v8M134 140h8'/%3E%3Cpath d='M70 144c0-5 5-10 5-10s5 5 5 10a5 5 0 0 1-10 0z'/%3E%3Ccircle cx='24' cy='146' r='4.5'/%3E%3Cpath d='M142 32l7-7M147 37l7-7'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 168px 168px;
+}
+
+.mh-spotlight-inner {
+  position: relative;
+  z-index: 1;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 18px 24px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.mh-search-wrap {
+  width: min(680px, 100%);
+  margin: 0 auto;
+}
+
+.mh .medicine-search {
+  width: 100%;
+}
+
+.mh .medicine-search-field {
+  height: 52px;
+  min-height: 52px;
+  border: 1.5px solid #d5e2fa;
+  border-radius: 999px;
+  background: #ffffff;
+  padding-inline: 18px 8px;
+  box-shadow: 0 6px 20px rgba(15, 41, 82, 0.05);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.mh .medicine-search-field:focus-within {
+  border-color: #3b6fd8;
+  box-shadow: 0 0 0 4px rgba(59, 111, 216, 0.12);
+}
+
+.mh .medicine-search input {
+  height: 48px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: #0f2952;
+}
+
+.mh .medicine-search-clear {
+  height: 36px;
+  border-radius: 999px;
+}
+
+.mh .medicine-search label {
+  font-family: inherit;
+}
+
+/* Clean Options Directly Beneath the Centered Search Bar */
+.mh-cats {
+  position: relative;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.mh-cats-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 4px;
+}
+
+.mh-cats-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.mh-cat-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid #dce6f6;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.95);
+  color: #1e3252;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: none;
+  backdrop-filter: blur(4px);
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.mh-cat-btn:hover,
+.mh-cat-btn[aria-expanded='true'] {
+  background: #edf3fe;
+  border-color: #93b4f5;
+  color: #1e40af;
+}
+
+.mh-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  z-index: 60;
+  width: 268px;
+  max-width: calc(100vw - 24px);
+  padding: 8px;
+  border: 1px solid #d5e2fa;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 16px 38px rgba(15, 41, 82, 0.14);
+}
+
+/* Invisible hover bridge so moving mouse downward from pill to menu never drops hover */
+.mh-menu::before {
+  content: '';
+  position: absolute;
+  left: -12px;
+  right: -12px;
+  top: -12px;
+  height: 14px;
+}
+
+.mh-menu-head {
+  padding: 6px 12px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #64748b;
+  border-bottom: 1px solid #edf2fa;
+  margin-bottom: 4px;
+}
+
+.mh-menu > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #0f2952;
+  text-align: left;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mh-menu > button.is-view-all {
+  margin-top: 4px;
+  border-top: 1px solid #edf2fa;
+  border-radius: 0 0 10px 10px;
+  padding-top: 10px;
+  color: #3b6fd8;
+  font-weight: 700;
+}
+
+.mh-menu > button:hover,
+.mh-menu > button:focus-visible {
+  background: #f1f5fe;
+  color: #1e40af;
+}
+
+.mh button:focus-visible,
+.mh a:focus-visible {
+  outline: 2px solid #3b6fd8;
+  outline-offset: 2px;
+}
+
+/* Tablet (Keep Login & Cart labels visible!) */
+@media (max-width: 1120px) {
+  .mh-bar-inner {
+    padding: 0 16px;
+    gap: 12px;
+  }
+  .mh-nav > button {
+    padding: 0 12px;
+    font-size: 12.5px;
+  }
+  .mh-cats-strip {
+    justify-content: flex-start;
+  }
+}
+
+/* Mobile */
+@media (max-width: 767px) {
+  .mh-bar-inner {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 10px 12px 8px;
+    gap: 8px 10px;
+  }
+  .mh-left {
+    gap: 8px;
+  }
+  .mh-logo img {
+    height: 32px;
+  }
+  .mh-divider {
+    height: 16px;
+  }
+  .mh-pin {
+    height: 32px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+  .mh-actions {
+    margin-left: auto;
+    gap: 6px;
+  }
+  .mh-account {
+    height: 34px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  .mh-cart {
+    height: 34px;
+    padding: 0 8px;
+    font-size: 12px;
+    gap: 5px;
+  }
+  .mh-cart-label {
+    font-size: 12px;
+  }
+  .mh-nav {
+    order: 3;
+    flex: 0 0 100%;
+    justify-content: space-between;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .mh-nav::-webkit-scrollbar {
+    display: none;
+  }
+  .mh-nav > button {
+    flex: 1;
+    height: 34px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+  .mh-spotlight-inner {
+    padding: 12px 12px 10px;
+    gap: 8px;
+  }
+  .mh .medicine-search-field {
+    height: 46px;
+    min-height: 46px;
+  }
+  .mh-cats-strip {
+    justify-content: flex-start;
+  }
+  .mh-cat-btn {
+    height: 30px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
 }
