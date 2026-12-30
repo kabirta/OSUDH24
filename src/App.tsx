@@ -456,7 +456,7 @@ function App() {
                 </h2>
               </div>
               <p>
-                Includes Tata 1mg references. Demo orders only.
+                Demo orders only.
               </p>
             </div>
 
