@@ -116,7 +116,7 @@ export function PromoBannersCarousel({onBrowse, onLabTests}: {onBrowse: (cat: st
   );
 }
 
-export function MedicineDiscovery({products, categories, brands, categoryImages = {}, onBrowse, onSearch, onBrand, onPrescription, onLabTests}: MedicineDiscoveryProps) {
+export function MedicineDiscovery({products, categories, brands, categoryImages = {}, onBrowse, onSearch, onBrand, onPrescription, onDoctors, onLabTests}: MedicineDiscoveryProps) {
   const [heroSlide, setHeroSlide] = useState(0);
   const heroCarouselId = useId();
   const photograph = products.find(product => product.type === 'Medicines' && productPhoto(product))
@@ -221,9 +221,23 @@ export function MedicineDiscovery({products, categories, brands, categoryImages 
     if (!brandTiles.has(name.toLocaleLowerCase('en-IN'))) brandTiles.set(name.toLocaleLowerCase('en-IN'), {name});
   }
   const visibleBrands = [...brandTiles.values()].slice(0, 16);
+  const services = [
+    {name: 'Medicines', caption: 'SHOP NOW', image: 'tile_med', tone: 'medicines', action: () => onBrowse('Medicines')},
+    {name: 'Upload Rx', caption: 'UPLOAD NOW', image: 'tile_rx', tone: 'prescription', action: onPrescription},
+    {name: 'Doctors', caption: 'BOOK NOW', image: 'tile_doc', tone: 'doctors', action: onDoctors},
+    {name: 'Lab Tests', caption: 'VIEW TESTS', image: 'tile_labs', tone: 'labs', action: onLabTests},
+  ];
 
   return <div className="medicine-discovery">
       <h1 id="medicine-home-heading" tabIndex={-1} className="sr-only">Osudh24: Medicines, Lab Tests &amp; Everyday Care</h1>
+      <nav className="medicine-service-tiles" aria-label="Healthcare services">
+        {services.map(service => <button key={service.name} type="button" className={`medicine-service-tile medicine-service-${service.tone}`}
+          aria-label={service.name} onClick={service.action}>
+          <img src={`/mobile-assets/${service.image}.webp`} alt="" width="112" height="112" decoding="async" />
+          <span className="medicine-service-title">{service.name}</span>
+          <span className="medicine-service-caption">{service.caption}</span>
+        </button>)}
+      </nav>
 
       {/* 1. CLEAN PROFESSIONAL SPLIT MEDICINE HERO */}
       <div className="medicine-discovery-container">

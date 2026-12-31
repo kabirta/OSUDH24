@@ -1,5 +1,20 @@
 .medicine-discovery{background:#fff;color:var(--ink);padding:0 0 28px;font-family:'Poppins',Arial,sans-serif}
 .medicine-discovery *{box-sizing:border-box}
+.medicine-service-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;width:min(90%,1000px);margin:28px auto 32px}
+.medicine-service-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;min-height:206px;padding:16px 10px 18px;border:1.5px solid var(--tile-border);border-radius:28px;background:linear-gradient(160deg,var(--tile-start),var(--tile-end));font-family:inherit;cursor:pointer;transition:transform 150ms,box-shadow 150ms}
+.medicine-service-tile:hover{transform:translateY(-3px);box-shadow:0 8px 20px #0f29520d}
+.medicine-service-tile:active{transform:scale(.98)}
+.medicine-service-tile:focus-visible{outline:3px solid var(--blue);outline-offset:4px}
+.medicine-service-tile img{display:block;flex:none;width:112px;height:112px;max-width:80%;object-fit:contain;margin-bottom:8px}
+.medicine-service-title{font-size:21px;font-weight:700;line-height:1.4;color:#122038;white-space:nowrap}
+.medicine-service-caption{font-size:13px;font-weight:700;line-height:1.5;letter-spacing:.07em;color:var(--tile-accent);margin-top:2px}
+.medicine-service-medicines{--tile-start:#fff7f2;--tile-end:#ffede0;--tile-border:#fdd0b1;--tile-accent:#ea580c}
+.medicine-service-prescription{--tile-start:#f4f8ff;--tile-end:#e6effd;--tile-border:#d6e3fb;--tile-accent:#1e40af}
+.medicine-service-doctors{--tile-start:#fffaf0;--tile-end:#fdf1d2;--tile-border:#f5df9d;--tile-accent:#b45309}
+.medicine-service-labs{--tile-start:#fff5f9;--tile-end:#fae6ef;--tile-border:#f5d1e2;--tile-accent:#be185d}
+@media(max-width:767px){.medicine-service-tiles{width:auto;margin:20px 16px 24px;gap:12px}.medicine-service-tile{min-height:174px;padding:12px 6px 14px;border-radius:24px}.medicine-service-tile img{width:94px;height:94px;margin-bottom:6px}.medicine-service-title{font-size:18px}.medicine-service-caption{font-size:11px;letter-spacing:.035em}}
+@media(max-width:560px){.medicine-service-tiles{gap:8px}.medicine-service-tile{min-height:132px;padding:10px 4px 12px;border-radius:20px}.medicine-service-tile img{width:66px;height:66px;max-width:95%;margin-bottom:5px}.medicine-service-title{font-size:13px}.medicine-service-caption{font-size:9px;letter-spacing:.02em}}
+@media(max-width:360px){.medicine-service-tiles{margin-left:12px;margin-right:12px;gap:7px}.medicine-service-tile{min-height:118px;border-radius:17px}.medicine-service-tile img{width:56px;height:56px}.medicine-service-title{font-size:11px}.medicine-service-caption{font-size:8px}}
 .medicine-discovery-container{max-width:1280px;width:100%;margin:0 auto;padding:0 24px}
 
 /* 1. CLEAN PROFESSIONAL SPLIT MEDICINE HERO */
